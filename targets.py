@@ -129,19 +129,21 @@ FEW=2                                                            # a tip shows a
 FOR={'Crack Shot':'weapon damage combat','Psychic Kid':'status damage combat','Power Rewind':'fast-recharging combat','Come As One':'strong crafting','Covert Energy':'high-power crafting',
      'Optimist':'high-mood','Cheer Up':'high-mood','A World of Charm':'mood-boosting dormant','Sweet Talk':'mood-boosting dormant','Dream Wild':'power-boosting dormant','Anti-Burnout':'power-boosting dormant',
      'Devoted Laborer':'long-working territory','Workaholic':'long-working territory','Voluntary Overtime':'mood-saving territory','Panovision':'fast-gathering territory'}
-def hints(L,items,R,G,top=3):
-    """The most useful good traits with FEW or fewer to use as fodder. Good deviants (rank S and up), locked ones and
-    ones that cannot be fused do not count: they are used for what they are, or as parents. -> [{trait, have, kind, like: [one or two species]}]"""
+def hints(L,items,R,G):
+    """Every trait of rank A and up that is best on some deviant, with FEW or fewer to use as fodder. Good deviants (rank S and up), locked ones and
+    ones that cannot be fused do not count: they are used for what they are, or as parents. One that carries another top trait as well does not
+    count either: it is saved for a fusion that needs both. -> [{trait, have, kind, like: [one or two species]}]"""
     use={}; out=[]; mine={F.base(d['species']) for d in L}; fod=[d for d in L if F.can_fodder(d) and not d.get('keep') and G.get(d['slot'],0)<F.GUARD]
     for sp,ty in F.SPECIES:
         for i,o in enumerate(F.best_for(sp,ty)):
             for k in o: use.setdefault(tuple(k),{})[sp]=('',ty.lower(),'')[i]
+    tops=lambda t:R.points(t['name'],t['level'] or None)>=F.GOOD and any(fits(t,n,l) for n,l in use)
     for (n,l),S in use.items():
-        p=R.points(n,l or None); have=count(fod,items,n,l,G)[0]
-        if p<F.GOOD or have>FEW: continue
+        p=R.points(n,l or None); have=count([d for d in fod if not any(tops(t) and not fits(t,n,l) for t in d['traits'])],items,n,l,G)[0]
+        if R.trait(n,l or None)<3 or have>FEW: continue
         like=sorted(S,key=lambda s:(s not in mine,-R.species(s),s))[:2]
         out.append((p*p/100*(1+len(S)/len(F.SPECIES))/(1+have/5),dict(trait=F.text((n,l)),have=have,kind=FOR.get(n) or S[like[0]] or 'top',like=like)))
-    return [h for _,h in sorted(out,key=lambda z:(-z[0],z[1]['trait']))[:top]]
+    return [h for _,h in sorted(out,key=lambda z:(-z[0],z[1]['trait']))]
 
 # ---------- more of one deviant, without using any of them up ----------
 def more(L,items,sp,bad,G,R,count=1,no=None,same=False):

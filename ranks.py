@@ -27,7 +27,7 @@ class Ranks:
         """What a trait is worth, up to 100. Bad ones are below 0. Without a level: its highest level."""
         b,_,v=n.partition(' – '); own=s.pts.get(n); src=SOURCE.get(n)
         if own is not None: p=own
-        elif src and F.slot_of(n)=='deviated': r=s.get('i|'+src); p=BYRANK[min(6,r or 0)]
+        elif src and n not in POINTS and F.slot_of(n)=='deviated': r=s.get('i|'+src); p=BYRANK[min(6,r or 0)]
         else:
             r=POINTS.get(n) or POINTS.get(v)
             if r: p=tnum(r['combat'] if typ=='Combat' else r['other'] if typ else None); p=tnum(r['points']) if p is None else p
