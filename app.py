@@ -207,19 +207,20 @@ def baby_from(b,typ):
     return dict(species=str(b.get('species'))[:80],type=typ,skill=S[0],activity=S[1],fusion='Cannot be fused' if any(dead(t['name']) for t in tr) else '1',traits=tr)
 
 def did(b):
-    """A fusion was done in the game: spend both chances, take the fodder out, add the baby."""
+    """A fusion was done in the game: spend both chances, take the fodder out, add the baby. Made-up ones are only noted in the history."""
     import fusion
+    def made(v): r=next((x for x in fusion.SPECIES if x[0]==v.get('species')),None); return {**baby_from(v,r[1] if r else 'Territory'),'slot':0}
     with LOCK:
-        c=load(); by={d['slot']:d for d in c['deviants']}; S=settings(); its={i['id']:i for i in S['items']}; pa=[by.get(b.get('a')),by.get(b.get('b'))]; fo=b.get('fodder') or []
+        c=load(); by={d['slot']:d for d in c['deviants']}; S=settings(); its={i['id']:i for i in S['items']}; pa=[made(v) if isinstance(v,dict) else by.get(v) for v in(b.get('a'),b.get('b'))]; used=[made(f) if isinstance(f,dict) else f for f in b.get('fodder') or []]; fo=[f for f in used if not isinstance(f,dict)]; own=[p for p in pa if p and p['slot']]
         if None in pa or pa[0] is pa[1] or any(f not in by and f not in its for f in fo): raise ValueError('Your list has changed since this plan was made. Press the button again for a new plan.')
-        if any(x in by and by[x].get('keep') for x in(b.get('a'),b.get('b'),*fo)): raise ValueError('One of these deviants is locked. Unlock it first, or make a new plan.')
-        if any(not str(p['fusion']).isdigit() or int(p['fusion'])<1 for p in pa): raise ValueError('One of these parents has no fusion chance left in your list.')
+        if any(x in by and by[x].get('keep') for x in(*(p['slot'] for p in own),*fo)): raise ValueError('One of these deviants is locked. Unlock it first, or make a new plan.')
+        if any(not str(p['fusion']).isdigit() or int(p['fusion'])<1 for p in own): raise ValueError('One of these parents has no fusion chance left in your list.')
         sp=str(b.get('species')); par=next((p for p in pa if fusion.base(p['species'])==sp),None)
         if not par: raise ValueError('The baby has to be one of the two parents\' species.')
         n=dict(row=0,col=0,slot=max([FIRST-1]+list(by))+1,added=True,kept=True,when=time.strftime('%Y-%m-%d %H:%M'),skipped=[],flags=[],checked=True,**baby_from(b,par['type']))
         if b.get('project'): n['for']=str(b['project'])[:12]
-        backup(); record(pa[0],pa[1],[by[f] if f in by else its[f] for f in fo],n)
-        for p in pa: p['fusion']=str(int(p['fusion'])-1)
+        backup(); record(pa[0],pa[1],[f if isinstance(f,dict) else by[f] if f in by else its[f] for f in used],n)
+        for p in own: p['fusion']=str(int(p['fusion'])-1)
         for f in fo:
             if f in by: c['deviants'].remove(by[f]); c.setdefault('gone',[]).extend([f] if f<FIRST else [])
             else: its[f]['count']=max(0,its[f]['count']-1)
@@ -444,6 +445,11 @@ class H(BaseHTTPRequestHandler):
                 c=load()
                 for d in c['deviants']:
                     if d['slot']==b.get('slot'):
+                        if b.get('species') and str(b['species']).strip()!=d['species']:      # another species can be another type
+                            import fusion
+                            s=str(b['species']).strip(); t=next((t for n,t in fusion.SPECIES if n==s),None) or next((t for n,t in fusion.SPECIES if n==fusion.base(s)),None)
+                            if not t: raise ValueError(f'{s} is not a deviant the program knows. Choose one from the list.')
+                            d['type']=t
                         for k in('species','type','skill','activity','fusion'):
                             if k in b: d[k]=str(b[k]).strip()
                         if 'traits' in b: d['traits']=[{**next((o for o in d['traits'] if o['name']==t['name']),{}),'name':str(t['name']).strip(),'level':str(t['level']).strip().upper()} for t in b['traits'] if str(t['name']).strip()]
