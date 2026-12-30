@@ -2,7 +2,7 @@
 
 Deviant Master reads a recording or screenshots of your Once Human storage and turns them into a list of every deviant you own, with its ratings, traits and place in storage. Then it rates each one from 0 to 100 and works out your best fusions.
 
-**[Download for Windows](https://github.com/GrandmaJesus/deviant-master/releases/latest/download/Deviant-Master.zip)** · [Web page](https://grandmajesus.github.io/deviant-master.html) · [Privacy](PRIVACY.md)
+**[Download for Windows](https://github.com/GrandmaJesus/deviant-master/releases/latest/download/Deviant-Master-Setup.exe)** · [Web page](https://grandmajesus.github.io/deviant-master.html) · [Privacy](PRIVACY.md)
 
 ![The deviant list, with ratings and storage places](screenshots/list.png)
 
@@ -23,11 +23,11 @@ Deviant Master reads a recording or screenshots of your Once Human storage and t
 
 ## Install
 
-1. Download the zip, right-click it and choose **Extract All**.
-2. Open **Deviant Master.exe** in the new folder. If Windows says it protected your PC, press **More info**, then **Run anyway**.
+1. Download the setup file and open it. If Windows says it protected your PC, press **More info**, then **Run anyway**.
+2. Press **Install**, then **Open Deviant Master**.
 3. Press **Read a full recording** or **Add screenshots**.
 
-It needs Windows 10 or 11 and the game in English.
+It needs Windows 10 or 11 and the game in English. To update later, open the newest setup file. Your deviant list is kept. To remove it, use Installed apps in Windows settings.
 
 ## Run it from the code
 
@@ -38,7 +38,7 @@ pip install -r requirements.txt
 python app.py
 ```
 
-`python build.py` makes the program and the zip in your user folder.
+`python build.py` makes the program and the setup file in your user folder.
 
 ## Good to know
 

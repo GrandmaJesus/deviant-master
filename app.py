@@ -470,6 +470,7 @@ def main():
 
 if __name__=='__main__':
     multiprocessing.freeze_support()
+    if '--uninstall' in sys.argv: import uninstall; uninstall.run('--quiet' in sys.argv); sys.exit(0)
     try: main()
     except Exception as e:
         log(); ctypes.windll.user32.MessageBoxW(None,f'Deviant Master could not start.\n\n{e}','Deviant Master',16)
