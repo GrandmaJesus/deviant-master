@@ -430,7 +430,7 @@ class H(BaseHTTPRequestHandler):
                         r['project']=t['id']
                     elif b.get('more'):
                         import targets
-                        r=targets.more(L,S['items'],b.get('species') or '',S['bad'],G,R,fusion.num(b.get('count')) or 1,no)
+                        r=targets.more(L,S['items'],b.get('species') or '',S['bad'],G,R,fusion.num(b.get('count')) or 1,no,bool(b.get('same')))
                     elif b.get('copy'):
                         import targets
                         goal=targets.copy_goal(L,S['items'],G,R,S['bad'])

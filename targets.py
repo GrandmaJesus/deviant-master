@@ -144,10 +144,11 @@ def hints(L,items,R,G,top=3):
     return [h for _,h in sorted(out,key=lambda z:(-z[0],z[1]['trait']))[:top]]
 
 # ---------- more of one deviant, without using any of them up ----------
-def more(L,items,sp,bad,G,R,count=1,no=None):
+def more(L,items,sp,bad,G,R,count=1,no=None,same=False):
     """A line of fusions that makes about `count` more of one species. One of them and a regular deviant of another species are the parents,
     so each fusion spends one chance of the species. It is never fodder, and neither is the other parent's species, which would lower the odds.
-    The other parent and the fodder are picked for the best baby. A baby has a chance of its own, so it can go on in a later step."""
+    The other parent and the fodder are picked for the best baby. A baby has a chance of its own, so it can go on in a later step.
+    same: both parents are the wanted species, so every baby is one too. That spends two chances for each baby."""
     import itertools, ranks
     bad=set(bad); NO={str(k):{str(x) for x in v} for k,v in (no or {}).items()}; f_={d['slot']:F.fact(d) for d in L}; mine=[d for d in L if f_[d['slot']]['sp']==sp]; ty=type_of(sp,L)
     if not mine: raise ValueError(f'There is no {sp} in your list.' if sp else 'Choose a deviant first.')
@@ -156,7 +157,8 @@ def more(L,items,sp,bad,G,R,count=1,no=None):
         if any(F.can_parent(d) for d in mine): raise ValueError(f'Every {sp} with a fusion chance is locked. Unlock one in your list first.')
         raise ValueError(f'Your list has {len(mine)} {sp}, but none with a fusion chance left. You need one with a chance to make more.')
     other=[d for d in P if f_[d['slot']]['sp']!=sp]
-    if not other: raise ValueError(f'You need an unlocked deviant of another species with a fusion chance left, to go with your {sp}.')
+    if same and len(A)<2: raise ValueError(f'You need two unlocked {sp} with a fusion chance left to fuse them with each other, and you have one. Pair it with another species instead.')
+    if not other and not same: raise ValueError(f'You need an unlocked deviant of another species with a fusion chance left, to go with your {sp}.')
     B=[d for d in other if G.get(d['slot'],0)<F.GUARD] or other; stock={i['id']:[i,F.item_fact(i),F.num(i['count'])] for i in items if F.num(i['count'])>0}
     pool=sorted((d for d in L if F.can_fodder(d) and not F.num(d['fusion']) and not d.get('keep') and f_[d['slot']]['sp']!=sp and G.get(d['slot'],0)<F.GUARD and not any(t['name'] in bad for t in d['traits'])),key=lambda d:(G.get(d['slot'],0),R.score(d,bad)))
     typed=lambda f:tuple(k for k,t in f['typed'] if t==ty); part=F.lru_cache(None)(lambda i,k,sl:R.part(sp,ty,i,k,bad,sl)); dorm=F.lru_cache(None)(R.dormant)
@@ -179,12 +181,17 @@ def more(L,items,sp,bad,G,R,count=1,no=None):
         n=len(steps)+1; ban=NO.get(f'more{n}',set()); av=[(d,r) for d,r in A if d['slot'] not in busy and str(d['slot']) not in ban and r>=.2]
         if not av: break
         first=max(r for _,r in av); seen={}
-        for (x,r),y in itertools.product([z for z in av if z[1]>=first-1e-9],[d for d in B if d['slot'] not in busy and str(d['slot']) not in ban]):
-            a,b=f_[x['slot']],f_[y['slot']]; v=quality(a,b,())+rating(x,y)-1.5*G.get(y['slot'],0); k=(x['slot'],a['general'],b['general'],typed(b),b['deviated'],y['skill'],y['activity'])
+        if same:                                                     # the ones already owned go first: what a baby gets is not certain yet
+            own=[d for d,_ in av if not str(d['slot']).startswith('baby')]; new=[d for d,_ in av if str(d['slot']).startswith('baby')]
+            pairs=[(x,1.0,y) for x,y in (itertools.combinations(own,2) if len(own)>1 else itertools.product(own,new) if own else itertools.combinations(new,2))]
+        else: pairs=[(x,r,y) for (x,r),y in itertools.product([z for z in av if z[1]>=first-1e-9],[d for d in B if d['slot'] not in busy and str(d['slot']) not in ban])]
+        cost=lambda y:0 if same else 1.5*G.get(y['slot'],0)
+        for x,r,y in pairs:
+            a,b=f_[x['slot']],f_[y['slot']]; v=quality(a,b,())+rating(x,y)-cost(y); k=(x['slot'],a['general'],b['general'],typed(b),b['deviated'],y['skill'],y['activity'])
             if k not in seen or v>seen[k][0]: seen[k]=(v,x,y,r)
         top=None
         for _,x,y,r in sorted(seen.values(),key=lambda z:-z[0])[:16]:
-            a,b=f_[x['slot']],f_[y['slot']]; H=helpers(a,b,ban); base_=rating(x,y)-1.5*G.get(y['slot'],0)
+            a,b=f_[x['slot']],f_[y['slot']]; H=helpers(a,b,ban); base_=rating(x,y)-cost(y)
             for m in range(4):
                 for ix in itertools.combinations_with_replacement(range(len(H)),m):
                     if any(ix.count(i)>len(H[i]) for i in set(ix)): continue
@@ -200,5 +207,5 @@ def more(L,items,sp,bad,G,R,count=1,no=None):
         baby=dict(slot=f'baby{n}',species=sp,type=ty,skill=best(det['skill']),activity=best(det['activity']),fusion='1',traits=[dict(name=t['name'],level=t['level']) for t in tr]); f_[baby['slot']]=F.fact(baby)
         A.append((baby,r*z['p'])); total+=r*z['p']; nice=sorted((t for o in z['slots'] for t in o if t['name'] and not t['bad'] and R.points(t['name'],t['level'] or None)>=F.GOOD),key=lambda t:-t['p'])
         steps.append(dict(a=x['slot'],b=y['slot'],fodder=[i for i,_,_ in c],no=sorted(ban),key=f'more{n}',aim=dict(species=sp,skill=baby['skill'],activity=baby['activity'],traits=[t['trait'] for t in tr],more=1),
-            more=dict(p=z['p'],reach=r,after=str(x['slot'])[4:] if str(x['slot']).startswith('baby') else '',good=[dict(trait=t['trait'],p=t['p']) for t in nice],dear=G.get(y['slot'],0)>=F.GUARD),**det))
-    return dict(steps=steps,more=True,species=sp,asked=count,average=total,have=len(mine),chance=sum(1 for d in mine if F.can_parent(d) and not d.get('keep')),chain=False,shop=[],wanted=[],left=[])
+            more=dict(p=z['p'],reach=r,after=str(x['slot'])[4:] if not same and str(x['slot']).startswith('baby') else '',good=[dict(trait=t['trait'],p=t['p']) for t in nice],dear=not same and G.get(y['slot'],0)>=F.GUARD),**det))
+    return dict(steps=steps,more=True,same=bool(same),species=sp,asked=count,average=total,have=len(mine),chance=sum(1 for d in mine if F.can_parent(d) and not d.get('keep')),chain=False,shop=[],wanted=[],left=[])
