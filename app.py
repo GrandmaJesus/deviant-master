@@ -151,7 +151,7 @@ def add_picture(im):
     """Read one screenshot and put the deviant at the bottom of the list."""
     import picture
     if JOB['running']: raise ValueError('Wait until the recording has been read, then add screenshots.')
-    with READ: d=picture.read_picture(im,SHOTS)
+    with READ: picture.R.NICK=settings().get('names',{}); d=picture.read_picture(im,SHOTS)
     with LOCK:
         c=load(); d['slot']=max([FIRST-1]+[x['slot'] for x in c['deviants']])+1; d['when']=time.strftime('%Y-%m-%d %H:%M'); c['deviants'].append(d); store(c)
     return d
@@ -207,26 +207,25 @@ def baby_from(b,typ):
     return dict(species=str(b.get('species'))[:80],type=typ,skill=S[0],activity=S[1],fusion='Cannot be fused' if any(dead(t['name']) for t in tr) else '1',traits=tr)
 
 def did(b):
-    """A fusion was done in the game: spend both chances, take the fodder out, add the baby. Made-up ones are only noted in the history."""
+    """A fusion was done in the game: spend both chances, take the fodder out, add the baby."""
     import fusion
-    def made(v): r=next((x for x in fusion.SPECIES if x[0]==v.get('species')),None); return {**baby_from(v,r[1] if r else 'Territory'),'slot':0}
     with LOCK:
-        c=load(); by={d['slot']:d for d in c['deviants']}; S=settings(); its={i['id']:i for i in S['items']}; pa=[made(v) if isinstance(v,dict) else by.get(v) for v in(b.get('a'),b.get('b'))]; used=[made(f) if isinstance(f,dict) else f for f in b.get('fodder') or []]; fo=[f for f in used if not isinstance(f,dict)]; own=[p for p in pa if p and p['slot']]
+        c=load(); by={d['slot']:d for d in c['deviants']}; S=settings(); its={i['id']:i for i in S['items']}; pa=[by.get(b.get('a')),by.get(b.get('b'))]; fo=b.get('fodder') or []
         if None in pa or pa[0] is pa[1] or any(f not in by and f not in its for f in fo): raise ValueError('Your list has changed since this plan was made. Press the button again for a new plan.')
-        if any(x in by and by[x].get('keep') for x in(*(p['slot'] for p in own),*fo)): raise ValueError('One of these deviants is locked. Unlock it first, or make a new plan.')
-        if any(not str(p['fusion']).isdigit() or int(p['fusion'])<1 for p in own): raise ValueError('One of these parents has no fusion chance left in your list.')
+        if any(x in by and by[x].get('keep') for x in(b.get('a'),b.get('b'),*fo)): raise ValueError('One of these deviants is locked. Unlock it first, or make a new plan.')
+        if any(not str(p['fusion']).isdigit() or int(p['fusion'])<1 for p in pa): raise ValueError('One of these parents has no fusion chance left in your list.')
         sp=str(b.get('species')); par=next((p for p in pa if fusion.base(p['species'])==sp),None)
         if not par: raise ValueError('The baby has to be one of the two parents\' species.')
         n=dict(row=0,col=0,slot=max([FIRST-1]+list(by))+1,added=True,kept=True,when=time.strftime('%Y-%m-%d %H:%M'),skipped=[],flags=[],checked=True,**baby_from(b,par['type']))
         if b.get('project'): n['for']=str(b['project'])[:12]
-        backup(); record(pa[0],pa[1],[f if isinstance(f,dict) else by[f] if f in by else its[f] for f in used],n)
-        for p in own: p['fusion']=str(int(p['fusion'])-1)
+        backup(); record(pa[0],pa[1],[by[f] if f in by else its[f] for f in fo],n)
+        for p in pa: p['fusion']=str(int(p['fusion'])-1)
         for f in fo:
             if f in by: c['deviants'].remove(by[f]); c.setdefault('gone',[]).extend([f] if f<FIRST else [])
             else: its[f]['count']=max(0,its[f]['count']-1)
         c['deviants'].append(n); store(c); keep_settings(S); return {'slot':n['slot']}
 
-def simulate(b,save=False):
+def simulate(b):
     """Chances for any made-up or owned mix. Changes nothing."""
     import fusion
     by={d['slot']:d for d in load()['deviants']}; S=settings(); its={i['id']:i for i in S['items']}
@@ -236,11 +235,6 @@ def simulate(b,save=False):
         if not d: raise ValueError('Choose both parents first.')
         return d
     a,p=one(b.get('a')),one(b.get('b'))
-    if save:
-        fo=[its[f] if isinstance(f,str) and f in its else one(f) for f in b.get('fodder',[])[:3]]; sp=str((b.get('baby') or {}).get('species')); q=next((x for x in(a,p) if fusion.base(x['species'])==sp),None)
-        if not q: raise ValueError('The baby has to be one of the two parents\' species.')
-        with LOCK: record(a,p,fo,baby_from(b['baby'],q['type']))
-        return {'ok':1}
     return fusion.detail(a,p,[fusion.item_fact(its[f]) if isinstance(f,str) and f in its else fusion.fact(one(f)) for f in b.get('fodder',[])[:3]],S['bad'])
 
 def share_name(v): import share; return share.s(v,40)
@@ -263,7 +257,7 @@ def scan(path,mode):
     try:
         os.makedirs(SHOTS,exist_ok=True)
         def prog(p,m): JOB.update(pct=round(p*100),msg=m)
-        r=reader.read_video(path,prog,SHOTS)
+        reader.NICK=settings().get('names',{}); r=reader.read_video(path,prog,SHOTS)
         if not r['deviants']: raise ValueError('No deviant popups were found in this recording. Is the storage screen fully visible?')
         with LOCK:
             backup(); c=load(); note=''
@@ -362,7 +356,6 @@ class H(BaseHTTPRequestHandler):
             if self.path=='/api/unwatch': WATCH['id']=''; return self.out({})
             if self.path=='/api/did': return self.out(did(b))
             if self.path=='/api/simulate': return self.out(simulate(b))
-            if self.path=='/api/record': return self.out(simulate(b,True))
             if self.path=='/api/price':
                 import prices
                 p=prices.clean({**b,'id':'','when':time.strftime('%Y-%m-%d %H:%M')})
@@ -449,7 +442,9 @@ class H(BaseHTTPRequestHandler):
                             import fusion
                             s=str(b['species']).strip(); t=next((t for n,t in fusion.SPECIES if n==s),None) or next((t for n,t in fusion.SPECIES if n==fusion.base(s)),None)
                             if not t: raise ValueError(f'{s} is not a deviant the program knows. Choose one from the list.')
-                            d['type']=t
+                            d['type']=t; old=re.sub(r'[^a-z0-9]','',d['species'].partition(' – ')[0].lower())
+                            if len(old)>3 and not any(re.sub(r'[^a-z0-9]','',n.lower())==old for n in {x for x,_ in fusion.SPECIES}|set(fusion.VARIANT)|{fusion.base(x) for x,_ in fusion.SPECIES}|{'Gentleman Rabbit'}):
+                                S=settings(); S.setdefault('names',{})[old]=s; keep_settings(S)      # a renamed deviant: next time it is read as what it really is
                         for k in('species','type','skill','activity','fusion'):
                             if k in b: d[k]=str(b[k]).strip()
                         if 'traits' in b: d['traits']=[{**next((o for o in d['traits'] if o['name']==t['name']),{}),'name':str(t['name']).strip(),'level':str(t['level']).strip().upper()} for t in b['traits'] if str(t['name']).strip()]

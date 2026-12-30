@@ -119,7 +119,7 @@ def load_known():
 KNOWN,SPECIES=load_known()
 ROWS=list(csv.DictReader(open(os.path.join(HERE,'known_traits.csv'),encoding='utf-8-sig')))
 NO_NUMBER={r['trait']:r['if_no_number_and_end_seen'] for r in ROWS}
-SP={norm(s):s for s in SPECIES}; SP['gentlemanrabbit']='Gentleman Rabbit'; SP['employeenoh37']='Employee No. H37'
+SP={norm(s):s for s in SPECIES}; SP['gentlemanrabbit']='Gentleman Rabbit'; NICK={}; SP['employeenoh37']='Employee No. H37'
 VAR={norm(r['trait']):r['trait'] for r in csv.DictReader(open(os.path.join(HERE,'known_traits.csv'),encoding='utf-8-sig')) if r['category']=='Variant'}
 
 def match_trait(text,end,who=''):
@@ -212,6 +212,9 @@ def species(c):
     if two and not var:
         a,b=[ocr(p)[0].strip(' -–—') for p in parts]; k=max(VAR,key=lambda s:fuzz.ratio(norm(b),s))
         if fuzz.ratio(norm(b),k)>=86: base,var=a,b
+    if NICK:                                                      # a deviant the player gave a name of their own
+        k=max(NICK,key=lambda s:fuzz.ratio(norm(base),s))
+        if fuzz.ratio(norm(base),k)>=90: return NICK[k],True,t
     k=max(SP,key=lambda s:fuzz.ratio(norm(base),s)); s=fuzz.ratio(norm(base),k); name=SP[k] if s>=80 else base; ok=s>=86
     if var:
         v=max(VAR,key=lambda s:fuzz.ratio(norm(var),s)); sv=fuzz.ratio(norm(var),v); name+=' – '+(VAR[v] if sv>=80 else var); ok&=sv>=86
