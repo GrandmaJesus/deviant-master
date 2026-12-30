@@ -422,17 +422,17 @@ class H(BaseHTTPRequestHandler):
                 L=[d for d in L if not any(t['level']=='X' for t in d['traits'])]        # an unknown level cannot be matched
                 R=ranked(S); G={d['slot']:R.deviant(d,S['bad']) for d in L}; by={d['slot']:d for d in L}; its={i['id']:i for i in S['items']}
                 if self.path=='/api/plan': 
-                    PLAN['pct']=0; tell=lambda p:PLAN.update(pct=round(p*100)); t=None
+                    PLAN['pct']=0; no=b.get('no') if isinstance(b.get('no'),dict) else {}; tell=lambda p:PLAN.update(pct=round(p*100)); t=None
                     if b.get('project'):
                         import targets
                         q=next((x for x in S.get('targets',[]) if x.get('id')==b['project']),None)
                         if not q: raise ValueError('That project is no longer there.')
                         t=targets.project(q,L,S['items'],G); r=dict(steps=[],shop=[],wanted=[],left=[],lines=[],species=t['species'],chain=True,total=0,have=0)
                         try:
-                            if t['left']: r=fusion.plan(L,S['items'],S['bad'],t['species'],tell,G,None if t['kind']=='any' else t,t['left'])
+                            if t['left']: r=fusion.plan(L,S['items'],S['bad'],t['species'],tell,G,None if t['kind']=='any' else t,t['left'],no)
                         except ValueError as e: r['problem']=str(e)
                         r['project']=t['id']
-                    else: r=fusion.plan(L,S['items'],S['bad'],b.get('species') or '',tell,G)
+                    else: r=fusion.plan(L,S['items'],S['bad'],b.get('species') or '',tell,G,no=no)
                     steps=r['steps']
                 else: r={'results':fusion.suggest(L,S['items'],b,S['bad'],grade=G)}; steps=r['results']
                 for s in steps: R.trade(s,by,its,S['bad'])
