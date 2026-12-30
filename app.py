@@ -307,7 +307,7 @@ class H(BaseHTTPRequestHandler):
                     if t['trait'] not in names: names.add(t['trait']); c['known'].append(t['trait'])
                 for d in x['parts'].get('deviants',{}).get('list',[]): names|={t['name'] for t in d['traits']}
             import share
-            c.update(name=S['name'],friends=[dict(uid=x['uid'],name=x['name'],when=x['when'],total=x['parts'].get('deviants',{}).get('total',0),deviants=x['parts'].get('deviants',{}).get('list',[]),items=x['parts'].get('items',[]),has=list(x['parts'])) for x in fr],history=H,chances=share.chances(H))
+            c.update(name=S['name'],skip=S.get('skip',[]),friends=[dict(uid=x['uid'],name=x['name'],when=x['when'],total=x['parts'].get('deviants',{}).get('total',0),deviants=x['parts'].get('deviants',{}).get('list',[]),items=x['parts'].get('items',[]),has=list(x['parts'])) for x in fr],history=H,chances=share.chances(H))
             c.update(species=[s for s,_ in fusion.SPECIES],bad=S['bad'],items=S['items'],traitslot={n:fusion.slot_of(n) for n in names},first=FIRST)
             import ranks
             R=ranked(S); sp=sorted({fusion.base(n) for n in {x for x,_ in fusion.SPECIES}|{k[2:] for k in ranks.START if k[:2]=='s|'}|{d['species'] for d in c['deviants']}|{d['species'] for f in c['friends'] for d in f['deviants']}})
@@ -410,12 +410,16 @@ class H(BaseHTTPRequestHandler):
                             try: S.setdefault('points',{})[str(k)[:100]]=max(-100,min(100,int(v)))
                             except (ValueError,TypeError,OverflowError): S.setdefault('points',{}).pop(str(k),None)
                     if 'bad' in b: S['bad']=[str(x) for x in b['bad']]
+                    if 'skip' in b: S['skip']=[str(x)[:100] for x in b['skip'][:300]]
                     if 'items' in b: S['items']=[dict(id=str(i['id']),kind=i['kind'] if i['kind'] in('animal','item','mutagen') else 'item',name=str(i['name'])[:80],trait=str(i['trait'])[:80],count=max(0,min(999,int(i['count']))),hard=i.get('hard') if i.get('hard') in('Easy','Medium','Hard','Very hard') else '',where=str(i.get('where') or '')[:300]) for i in b['items'] if str(i['name']).strip() and str(i['trait']).strip()]
                     keep_settings(S); return self.out({'ok':1})
             if self.path in('/api/suggest','/api/plan'):
                 import fusion, ranks
                 with LOCK: L=load()['deviants']; S=settings()
                 L=[d for d in L if not any(t['level']=='X' for t in d['traits'])]        # an unknown level cannot be matched
+                skip={str(x) for x in b['skip']} if (b.get('more') or b.get('copy')) and isinstance(b.get('skip'),list) else set()
+                for d in L:                                       # species left out of this plan count as locked: never fodder, never a parent
+                    if fusion.base(d['species']) in skip and not (b.get('more') and fusion.base(d['species'])==b.get('species')): d['keep']=True
                 R=ranked(S); G={d['slot']:R.deviant(d,S['bad']) for d in L}; by={d['slot']:d for d in L}; its={i['id']:i for i in S['items']}
                 if self.path=='/api/plan': 
                     PLAN['pct']=0; no=b.get('no') if isinstance(b.get('no'),dict) else {}; tell=lambda p:PLAN.update(pct=round(p*100)); t=None

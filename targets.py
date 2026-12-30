@@ -160,7 +160,7 @@ def more(L,items,sp,bad,G,R,count=1,no=None,same=False):
         raise ValueError(f'Your list has {len(mine)} {sp}, but none with a fusion chance left. You need one with a chance to make more.')
     other=[d for d in P if f_[d['slot']]['sp']!=sp]
     if same and len(A)<2: raise ValueError(f'You need two unlocked {sp} with a fusion chance left to fuse them with each other, and you have one. Pair it with another species instead.')
-    if not other and not same: raise ValueError(f'You need an unlocked deviant of another species with a fusion chance left, to go with your {sp}.')
+    if not other and not same: raise ValueError(f'You need an unlocked deviant of another species with a fusion chance left, to go with your {sp}. If you left some out, allow one of them.')
     B=[d for d in other if G.get(d['slot'],0)<F.GUARD] or other; stock={i['id']:[i,F.item_fact(i),F.num(i['count'])] for i in items if F.num(i['count'])>0}
     pool=sorted((d for d in L if F.can_fodder(d) and not F.num(d['fusion']) and not d.get('keep') and f_[d['slot']]['sp']!=sp and G.get(d['slot'],0)<F.GUARD and not any(t['name'] in bad for t in d['traits'])),key=lambda d:(G.get(d['slot'],0),R.score(d,bad)))
     typed=lambda f:tuple(k for k,t in f['typed'] if t==ty); part=F.lru_cache(None)(lambda i,k,sl:R.part(sp,ty,i,k,bad,sl)); dorm=F.lru_cache(None)(R.dormant)

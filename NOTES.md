@@ -1,5 +1,9 @@
 To install or update, download **Deviant-Master-Setup.exe** and run it. Close Deviant Master first. Your list is kept.
 
+- **Leave these out**: Duplicate and Suggest copies now have a list where you tick deviants to save. They are never used as fodder or as a parent in that plan. Your ticks are remembered for next time.
+
+New in 1.6:
+
 - **Optimist 5** is now rank S. Voluntary Overtime, Prism and Panovision moved up to S with it, because they are worth a little more.
 
 New in 1.5:
