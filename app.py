@@ -1,0 +1,475 @@
+"""Deviant Master: a window for reading storage recordings and searching the result. Everything stays on this PC."""
+import json, os, sys, threading, time, uuid, csv, io, shutil, secrets, ctypes, multiprocessing, traceback, base64, re
+from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
+from urllib.parse import urlparse
+HERE=os.path.dirname(os.path.abspath(__file__)); DATA=os.environ.get('DEVIANT_DATA') or os.path.join(os.path.dirname(sys.executable) if getattr(sys,'frozen',False) else HERE,'data'); SHOTS=os.path.join(DATA,'shots'); DB=os.path.join(DATA,'catalog.json')
+TOKEN=secrets.token_hex(16); LOCK=threading.RLock()
+JOB={'running':False,'pct':0,'msg':'','error':'','done':0}
+EMPTY={'total':0,'deviants':[],'source':[],'note':''}
+
+def load():
+    try: return json.load(open(DB,encoding='utf8'))
+    except FileNotFoundError: return json.loads(json.dumps(EMPTY))
+def store(c):
+    os.makedirs(DATA,exist_ok=True); t=DB+'.tmp'; text=json.dumps(c,indent=1,ensure_ascii=False,default=lambda v:v.item() if hasattr(v,'item') else str(v))   # plain numbers from numpy ones
+    with open(t,'w',encoding='utf8') as f: f.write(text)
+    os.replace(t,DB)
+def backup():
+    if os.path.exists(DB):
+        b=os.path.join(DATA,'backups'); os.makedirs(b,exist_ok=True); t=time.time()
+        while os.path.exists(p:=os.path.join(b,time.strftime('catalog %Y-%m-%d %H-%M-%S.json',time.localtime(t)))): t+=1
+        shutil.copy2(DB,p)
+
+SETTINGS=os.path.join(DATA,'settings.json'); FIRST=10001; READ=threading.Lock(); WATCH={'id':''}; PLAN={'pct':0}
+def settings():
+    import fusion
+    try: s=json.load(open(SETTINGS,encoding='utf8'))
+    except (FileNotFoundError,ValueError): s={}
+    for n,t in enumerate(s.get('targets',[])): t.setdefault('id',f'p{n+1}'); t.setdefault('count',1)
+    s.setdefault('bad',list(fusion.BAD)); s.setdefault('name','')
+    if 'uid' not in s: s['uid']=uuid.uuid4().hex; fresh=True
+    else: fresh=False
+    if 'items' not in s: s['items']=[dict(id=f'i{n+1}',kind='animal' if a in fusion.ANIMALS else 'item',name=a,trait=t,count=0) for n,(a,t) in enumerate(fusion.ITEMS)]+[dict(id=f'm{n+1}',kind='mutagen',name=f'{t} Mutagen',trait=t,count=0) for n,t in enumerate(('Chaos','Aberrant Progeny','Gravity Abyss','Lunar Oracle'))]
+    for i in s['items']:
+        i.setdefault('hard','Very hard' if i['kind']=='mutagen' else ''); i.setdefault('where','Only from other players right now. New ones may be months away.' if i['kind']=='mutagen' else '')
+    if fresh: keep_settings(s)                                    # the program's own id has to stay the same
+    return s
+def keep_settings(s):
+    os.makedirs(DATA,exist_ok=True)
+    with open(SETTINGS+'.tmp','w',encoding='utf8') as f: json.dump(s,f,indent=1,ensure_ascii=False)
+    os.replace(SETTINGS+'.tmp',SETTINGS)
+HIST=os.path.join(DATA,'history.json'); FRIENDS=os.path.join(DATA,'friends')
+def history():
+    try: return json.load(open(HIST,encoding='utf8'))
+    except (FileNotFoundError,ValueError): return []
+def keep_history(h):
+    os.makedirs(DATA,exist_ok=True)
+    with open(HIST+'.tmp','w',encoding='utf8') as f: json.dump(h,f,indent=1,ensure_ascii=False)
+    os.replace(HIST+'.tmp',HIST)
+PRICES=os.path.join(DATA,'prices.json')
+def my_prices():
+    try: return json.load(open(PRICES,encoding='utf8'))
+    except (FileNotFoundError,ValueError): return []
+def keep_prices(p):
+    os.makedirs(DATA,exist_ok=True)
+    with open(PRICES+'.tmp','w',encoding='utf8') as f: json.dump(p,f,indent=1,ensure_ascii=False)
+    os.replace(PRICES+'.tmp',PRICES)
+def all_prices(S,fr):
+    seen={}
+    for who,L,own in [(S['name'] or 'Me',my_prices(),True)]+[(f['name'],f['parts'].get('prices',[]),False) for f in fr]:
+        for p in L: seen.setdefault(p['id'],{**p,'who':who,'own':own})
+    return list(seen.values())
+def friends():
+    r=[]
+    for f in sorted(os.listdir(FRIENDS) if os.path.isdir(FRIENDS) else []):
+        if f.endswith('.json'):
+            try: r.append(json.load(open(os.path.join(FRIENDS,f),encoding='utf8')))
+            except (ValueError,OSError): log()
+    return r
+def all_history(S,fr):
+    """Everyone's fusions, each once, with whose they are."""
+    seen={}; me=S['name'] or 'Me'
+    for who,L,own in [(me,history(),True)]+[(f['name'],f['parts'].get('history',[]),False) for f in fr]:
+        for e in L: seen.setdefault(e['id'],{**e,'who':who,'own':own})
+    return sorted(seen.values(),key=lambda e:e['when'],reverse=True)
+def traitrows(S,c):
+    import fusion
+    T={r['trait']:r for r in fusion.ROWS if not r['category'].startswith(('Ignored','Variant'))}
+    names=set(T)|{t['name'] for d in c['deviants'] for t in d['traits']}|{i['trait'] for i in S['items']}
+    return [dict(trait=n,slot=fusion.slot_of(n),levels=int((T.get(n) or {}).get('highest_level_known') or 0),effect=(T.get(n) or {}).get('effect_or_variant','')) for n in sorted(names)]
+
+def export(b):
+    import webview, share
+    parts=[p for p in share.PARTS if p in (b.get('parts') or [])]; kind=b.get('kind')
+    if not parts: raise ValueError('Tick at least one list.')
+    import ranks as rk
+    with LOCK: c=load(); S=settings(); fr=friends(); own=history()
+    if not S['name']: raise ValueError('Fill in your name first, so others can see whose list it is.')
+    R=ranked(S); H=all_history(S,fr); odds=share.chances(H); safe=re.sub(r'[^\w -]','',S['name']).strip() or 'My'; day=time.strftime('%Y-%m-%d')
+    if kind=='share': data=json.dumps(share.package(S['name'],S['uid'],parts,c,S['items'],own,traitrows(S,c),odds,my_prices()),ensure_ascii=False,indent=1).encode(); f=dialog(webview.FileDialog.SAVE,save_filename=f'{safe} Deviant Master {day}.json',file_types=('Deviant Master file (*.json)',))
+    else:
+        people=[(S['name'],c,S['items'],traitrows(S,c))]+[(x['name'],dict(deviants=x['parts'].get('deviants',{}).get('list',[])),x['parts'].get('items',[]),x['parts'].get('traits',[])) for x in fr]; sh=[]; t=lambda d:', '.join((x['name']+' '+x['level']).strip() for x in d['traits']); num=lambda v:int(v) if str(v).isdigit() else v
+        dn=lambda d:f"{d['species']} {d['skill']}/{d['activity']}"+(f" ({t(d)})" if d['traits'] else '') if 'species' in d else d['name']
+        if 'deviants' in parts: sh.append(('Deviants',[['Whose','Slot','Row','Position','Species','Type','Skill','Activity','Fusion chances','Traits','Rank','Rating','Locked','Needs checking']]+[[w,*(['Added','',''] if d.get('added') else [d['slot'],d['row'],d['col']]),d['species'],d['type'],num(d['skill']),num(d['activity']),num(d['fusion']),t(d),rk.SCALE[R.deviant(d,S['bad'])],R.score(d,S['bad']) if d['fusion']!='Cannot be fused' else '','Yes' if d.get('keep') else '','; '.join(d.get('flags',[]))] for w,q,_,_ in people for d in q['deviants']]))
+        if 'items' in parts: sh.append(('Items and mutagens',[['Whose','Kind','Name','Trait','How many','Rank','Difficulty','Where']]+[[w,i['kind'].capitalize(),i['name'],i['trait'],i['count'],rk.SCALE[R.item(i)],i['hard'],i['where']] for w,_,q,_ in people for i in q]))
+        if 'projects' in parts:
+            import targets
+            L=[d for d in c['deviants'] if not any(x['level']=='X' for x in d['traits'])]; G={d['slot']:R.deviant(d,S['bad']) for d in L}; J=[targets.project(q,L,S['items'],G) for q in S.get('targets',[])]; N=targets.overview(J,L,S['items'],G); nm=lambda g:f"{g['species']} {g['skill']}/{g['activity']} x{g['count']}"
+            sh.append(('Projects',[['Needed','All projects','You have','Still to get']+[nm(g) for g in J]]+[[x['what'],x['total'],x['have'],x['get']]+[sum(n for i,n in x['each'] if i==g['id']) for g in J] for x in N]))
+        if 'prices' in parts:
+            import prices
+            Q=prices.summary(all_prices(S,fr)); names=sorted({i['name'] for _,_,q,_ in people for i in q}|set(Q)); g=lambda n,k:Q[n][k] if n in Q and Q[n][k] is not None else 'N/A'; whole_=lambda v:int(v) if isinstance(v,float) and v==int(v) else str(v) if isinstance(v,float) else v
+            sh.append(('Prices',[['Name','Lowest','Highest','Average','You paid on average','Price to look for','Prices noted']]+[[n,whole_(g(n,'low')),whole_(g(n,'high')),whole_(g(n,'average')),whole_(g(n,'paid')),whole_(g(n,'good')),Q[n]['n'] if n in Q else 0] for n in names]))
+            sh.append(('Price notes',[['Whose','When','Name','Bought or seen','Price for one','How many']]+[[p['who'],p['when'],p['name'],p['how'].capitalize(),whole_(p['price']),p['count']] for n in Q for p in Q[n]['list']]))
+        if 'history' in parts: sh.append(('Fusion history',[['Whose','When','Parent 1','Parent 2','Fodder','Baby']]+[[e['who'],e['when'],dn(e['a']),dn(e['b']),'; '.join(map(dn,e['fodder'])),dn(e['baby'])] for e in H]))
+        if 'traits' in parts: sh.append(('Traits',[['Whose list','Trait','Slot','Highest level','Rank','Rating','What it does']]+[[w,x['trait'],x['slot'].capitalize(),x['levels'] or '',rk.SCALE[R.trait(x['trait'])],R.points(x['trait']),x['effect']] for w,_,_,q in people for x in q]))
+        if 'chances' in parts: sh.append(('Chances',[['About','Rule','Suggested','Seen','Fusions counted','Status']]+[[o['group'],o['rule'],float(o['expected']),float(o['seen']) if o['seen'] is not None else '',o['n'],o['status']] for o in odds]))
+        data=share.workbook(sh); f=dialog(webview.FileDialog.SAVE,save_filename=f'{safe} Deviant Master {day}.xlsx',file_types=('Excel (*.xlsx)',))
+    if f:
+        try:
+            with open(f,'wb') as o: o.write(data)
+        except OSError: raise ValueError('Could not save there. If the file is open in Excel, close it and try again.')
+    return {'path':f}
+
+def bring_in():
+    import webview, share
+    f=dialog(webview.FileDialog.OPEN,file_types=('Deviant Master file (*.json)',))
+    if not f: return {}
+    j=share.read(f); S=settings()
+    if j['uid']==S['uid']: raise ValueError('That is your own file, and your list is already here.')
+    os.makedirs(FRIENDS,exist_ok=True); p=os.path.join(FRIENDS,j['uid']+'.json'); new=not os.path.exists(p)
+    if not new:                                                  # a newer file replaces only the lists it contains
+        try: j['parts']={**json.load(open(p,encoding='utf8'))['parts'],**j['parts']}
+        except (ValueError,KeyError): pass
+    with open(p+'.tmp','w',encoding='utf8') as o: json.dump(j,o,ensure_ascii=False)
+    os.replace(p+'.tmp',p); return dict(name=j['name'],new=new,deviants=len(j['parts'].get('deviants',{}).get('list',[])),history=len(j['parts'].get('history',[])))
+
+def record(a,b,fodder,baby):
+    import share
+    e=share.entry(dict(id=uuid.uuid4().hex,when=time.strftime('%Y-%m-%d %H:%M'),a=a,b=b,fodder=fodder,baby=baby))
+    if not e: raise ValueError('That fusion could not be saved.')
+    keep_history([e]+history())
+
+def ranked(S):
+    import ranks
+    return ranks.Ranks(S.get('ranks'),S.get('points'))
+def keep_locks(old,new):
+    """A new recording can move things, so locks go to the same species with the same ratings and traits."""
+    sig=lambda d:(d['species'],d['skill'],d['activity'],sorted((t['name'],t['level']) for t in d['traits'])); L=[sig(d) for d in old if d.get('keep')]; lost=0
+    for o in old:
+        if o.get('for') and (d:=next((d for d in new if not d.get('for') and sig(d)==sig(o)),None)): d['for']=o['for']
+    for s in L:
+        d=next((d for d in new if not d.get('keep') and sig(d)==s),None)
+        if d: d['keep']=True
+        else: lost+=1
+    return lost
+
+def dead(t):                                                     # traits that leave a deviant with no fusion chance
+    return any(x in t for x in('Chaos','Aberrant Progeny','Gravity Abyss','Lunar Oracle'))
+
+def add_picture(im):
+    """Read one screenshot and put the deviant at the bottom of the list."""
+    import picture
+    if JOB['running']: raise ValueError('Wait until the recording has been read, then add screenshots.')
+    with READ: d=picture.read_picture(im,SHOTS)
+    with LOCK:
+        c=load(); d['slot']=max([FIRST-1]+[x['slot'] for x in c['deviants']])+1; d['when']=time.strftime('%Y-%m-%d %H:%M'); c['deviants'].append(d); store(c)
+    return d
+def to_picture(data):
+    import numpy as np, cv2
+    im=cv2.imdecode(np.frombuffer(data,np.uint8),1)
+    if im is None: raise ValueError('That file is not a picture.')
+    return im
+def beep(good):
+    import winsound; winsound.MessageBeep(0x40 if good else 0x10)
+def wait_picture(who):
+    """Waits for a new screenshot on the clipboard while the Add screenshots window is open. Nothing else on the clipboard is used."""
+    from PIL import ImageGrab, Image
+    import numpy as np
+    seq=ctypes.windll.user32.GetClipboardSequenceNumber; end=time.time()+25
+    while time.time()<end and WATCH['id']==who:
+        n=seq()
+        if n!=WATCH['seq']:
+            WATCH['seq']=n; time.sleep(.15)
+            try: g=ImageGrab.grabclipboard()
+            except Exception: g=None                             # another program is still holding the clipboard
+            if isinstance(g,Image.Image):
+                try: d=add_picture(np.array(g.convert('RGB'))[:,:,::-1].copy()); beep(True); return {'deviant':d}
+                except ValueError as e: beep(False); return {'error':str(e)}
+                except Exception: log(); beep(False); return {'error':'That screenshot could not be read.'}
+        time.sleep(.2)
+    return {}
+
+def decide(b):
+    """Answer to the match warning: replace the old one, add this one also, or reject it."""
+    with LOCK:
+        c=load(); by={d['slot']:d for d in c['deviants']}; d=by.get(b.get('slot'))
+        if not d or d['slot']<FIRST: raise ValueError('That deviant is no longer in the list.')
+        a=b.get('action')
+        if a=='add': d['kept']=True
+        elif a=='reject': c['deviants'].remove(d)
+        elif a=='replace':
+            o=by.get(b.get('target'))
+            if not o or o is d: raise ValueError('The old one is no longer in the list.')
+            for t in d['traits']:                                # a level only one of them shows is kept
+                for u in o['traits']:
+                    if t['name']==u['name'] and t['level']=='X': t['level']=u['level']
+            c['deviants'].remove(d); n={**d,**{k:o[k] for k in('slot','row','col','keep','when','kept','added') if k in o}}
+            if 'added' not in o: n.pop('added',None); n.pop('when',None)
+            c['deviants'][c['deviants'].index(o)]=n
+        else: raise ValueError('Unknown choice.')
+        store(c); return {'ok':1}
+
+def baby_from(b,typ):
+    S=[str(b.get(k)) for k in('skill','activity')]
+    if any(x not in list('12345') for x in S): raise ValueError('Choose its skill and activity ratings.')
+    tr=[dict(name=str(t['name'])[:80],level=str(t['level'])[:1],raw=str(t['name']),end_seen=True) for t in b.get('traits',[]) if t.get('name')]
+    return dict(species=str(b.get('species'))[:80],type=typ,skill=S[0],activity=S[1],fusion='Cannot be fused' if any(dead(t['name']) for t in tr) else '1',traits=tr)
+
+def did(b):
+    """A fusion was done in the game: spend both chances, take the fodder out, add the baby."""
+    import fusion
+    with LOCK:
+        c=load(); by={d['slot']:d for d in c['deviants']}; S=settings(); its={i['id']:i for i in S['items']}; pa=[by.get(b.get('a')),by.get(b.get('b'))]; fo=b.get('fodder') or []
+        if None in pa or pa[0] is pa[1] or any(f not in by and f not in its for f in fo): raise ValueError('Your list has changed since this plan was made. Press the button again for a new plan.')
+        if any(x in by and by[x].get('keep') for x in(b.get('a'),b.get('b'),*fo)): raise ValueError('One of these deviants is locked. Unlock it first, or make a new plan.')
+        if any(not str(p['fusion']).isdigit() or int(p['fusion'])<1 for p in pa): raise ValueError('One of these parents has no fusion chance left in your list.')
+        sp=str(b.get('species')); par=next((p for p in pa if fusion.base(p['species'])==sp),None)
+        if not par: raise ValueError('The baby has to be one of the two parents\' species.')
+        n=dict(row=0,col=0,slot=max([FIRST-1]+list(by))+1,added=True,kept=True,when=time.strftime('%Y-%m-%d %H:%M'),skipped=[],flags=[],checked=True,**baby_from(b,par['type']))
+        if b.get('project'): n['for']=str(b['project'])[:12]
+        backup(); record(pa[0],pa[1],[by[f] if f in by else its[f] for f in fo],n)
+        for p in pa: p['fusion']=str(int(p['fusion'])-1)
+        for f in fo:
+            if f in by: c['deviants'].remove(by[f]); c.setdefault('gone',[]).extend([f] if f<FIRST else [])
+            else: its[f]['count']=max(0,its[f]['count']-1)
+        c['deviants'].append(n); store(c); keep_settings(S); return {'slot':n['slot']}
+
+def simulate(b,save=False):
+    """Chances for any made-up or owned mix. Changes nothing."""
+    import fusion
+    by={d['slot']:d for d in load()['deviants']}; S=settings(); its={i['id']:i for i in S['items']}
+    def one(v):
+        if isinstance(v,dict): r=next((x for x in fusion.SPECIES if x[0]==v.get('species')),None); return {**baby_from(v,r[1] if r else 'Territory'),'slot':0}
+        d=by.get(v)
+        if not d: raise ValueError('Choose both parents first.')
+        return d
+    a,p=one(b.get('a')),one(b.get('b'))
+    if save:
+        fo=[its[f] if isinstance(f,str) and f in its else one(f) for f in b.get('fodder',[])[:3]]; sp=str((b.get('baby') or {}).get('species')); q=next((x for x in(a,p) if fusion.base(x['species'])==sp),None)
+        if not q: raise ValueError('The baby has to be one of the two parents\' species.')
+        with LOCK: record(a,p,fo,baby_from(b['baby'],q['type']))
+        return {'ok':1}
+    return fusion.detail(a,p,[fusion.item_fact(its[f]) if isinstance(f,str) and f in its else fusion.fact(one(f)) for f in b.get('fodder',[])[:3]],S['bad'])
+
+def share_name(v): import share; return share.s(v,40)
+def backups():
+    p=os.path.join(DATA,'backups'); r=[]
+    for f in sorted(os.listdir(p) if os.path.isdir(p) else [],reverse=True):
+        if re.fullmatch(r'catalog [\d -]+\.json',f):
+            try: r.append(dict(file=f,count=len(json.load(open(os.path.join(p,f),encoding='utf8'))['deviants'])))
+            except (ValueError,KeyError,OSError): pass
+    return r
+
+def log():
+    try:
+        os.makedirs(DATA,exist_ok=True)
+        with open(os.path.join(DATA,'errors.txt'),'a',encoding='utf8') as f: f.write(time.strftime('%Y-%m-%d %H:%M:%S\n')+traceback.format_exc()+'\n')
+    except OSError: pass
+
+def scan(path,mode):
+    import reader
+    try:
+        os.makedirs(SHOTS,exist_ok=True)
+        def prog(p,m): JOB.update(pct=round(p*100),msg=m)
+        r=reader.read_video(path,prog,SHOTS)
+        if not r['deviants']: raise ValueError('No deviant popups were found in this recording. Is the storage screen fully visible?')
+        with LOCK:
+            backup(); c=load(); note=''
+            if mode=='add' and c['deviants']:
+                if r['total'] and c['total'] and r['total']!=c['total']:
+                    raise ValueError(f"Storage held {c['total']} deviants in the saved list but {r['total']} in this recording, so the slots no longer line up. Use Start a new list instead.")
+                by={d['slot']:d for d in c['deviants']}
+                for d in r['deviants']:
+                    o=by.get(d['slot']); by[d['slot']]=d if not o else o if o.get('checked') else reader.merge(o,d)
+                c['deviants']=[by[k] for k in sorted(by)]; c['total']=c['total'] or r['total']; c['source'].append(os.path.basename(path))
+            else: lost=keep_locks(c['deviants'],r['deviants']); c={'total':r['total'],'deviants':r['deviants'],'source':[os.path.basename(path)],'note':''}
+            if not c['total']: note='The storage count (like 252/336) could not be read, so skipped slots cannot be checked.'
+            if mode!='add':
+                c['gone']=[]
+                if lost: note=f"{note} {lost} locked {'deviant was' if lost==1 else 'deviants were'} not found again in this recording. Check your locks. ".lstrip()
+            c['note']=note; store(c)
+        JOB.update(running=False,pct=100,msg=f"Read {len(r['deviants'])} deviants in {r['seconds']:.0f} seconds",done=time.time())
+    except Exception as e:
+        log(); JOB.update(running=False,error=str(e) or type(e).__name__)
+
+def dialog(kind,**k):
+    import webview
+    r=webview.windows[0].create_file_dialog(kind,**k)
+    return (r if isinstance(r,str) else r[0]) if r else ''
+
+ThreadingHTTPServer.allow_reuse_address=False
+class H(BaseHTTPRequestHandler):
+    def log_message(self,*a): pass
+    def out(self,b,ct='application/json',code=200,extra=()):
+        if not isinstance(b,bytes): b=json.dumps(b,ensure_ascii=False).encode()
+        self.send_response(code); self.send_header('Content-Type',ct); self.send_header('Content-Length',str(len(b))); self.send_header('Cache-Control','no-store')
+        for k,v in extra: self.send_header(k,v)
+        self.end_headers(); self.wfile.write(b)
+    def local(self): return self.headers.get('Host','').split(':')[0] in('127.0.0.1','localhost')
+    def do_GET(self):
+        p=urlparse(self.path).path
+        if not self.local(): return self.out({},code=403)
+        if p=='/': return self.out(open(os.path.join(HERE,'page.html'),encoding='utf8').read().replace('__TOKEN__',TOKEN).encode(),'text/html; charset=utf-8')
+        if p=='/api/catalog':
+            with LOCK: c=load()
+            import fusion
+            T=fusion.ROWS; S=settings(); c['levels']={r['trait']:int(r['highest_level_known']) for r in T if r['highest_level_known']}; c['known']=sorted({r['trait'] for r in T if not r['category'].startswith('Ignored')})
+            names={t['name'] for d in c['deviants'] for t in d['traits']}|set(c['known'])|{i['trait'] for i in S['items']}
+            fr=friends(); me=S['name'] or 'Me'; H=all_history(S,fr)
+            for x in fr:
+                for t in x['parts'].get('traits',[]):
+                    if t['trait'] not in names: names.add(t['trait']); c['known'].append(t['trait'])
+                for d in x['parts'].get('deviants',{}).get('list',[]): names|={t['name'] for t in d['traits']}
+            import share
+            c.update(name=S['name'],friends=[dict(uid=x['uid'],name=x['name'],when=x['when'],total=x['parts'].get('deviants',{}).get('total',0),deviants=x['parts'].get('deviants',{}).get('list',[]),items=x['parts'].get('items',[]),has=list(x['parts'])) for x in fr],history=H,chances=share.chances(H))
+            c.update(species=[s for s,_ in fusion.SPECIES],bad=S['bad'],items=S['items'],traitslot={n:fusion.slot_of(n) for n in names},first=FIRST)
+            import ranks
+            R=ranked(S); sp=sorted({fusion.base(n) for n in {x for x,_ in fusion.SPECIES}|{k[2:] for k in ranks.START if k[:2]=='s|'}|{d['species'] for d in c['deviants']}|{d['species'] for f in c['friends'] for d in f['deviants']}})
+            c.update(scale=ranks.SCALE,changed=list(S.get('ranks',{}))+['t|'+n for n in S.get('points',{})],points={n:R.card(n) for n in names},ranks={**{'s|'+n:ranks.SCALE[R.species(n)] for n in sp},**{'t|'+n:ranks.SCALE[R.trait(n)] for n in names},**{'i|'+i['name']:ranks.SCALE[R.item(i)] for i in S['items']+[i for f in c['friends'] for i in f['items']]}})
+            for d in c['deviants']+[d for f in c['friends'] for d in f['deviants']]: d['grade']=R.deviant(d,S['bad']); d['score'],d['why']=R.score(d,S['bad'],True); d['use']=ranks.use(d)
+            import prices
+            c['prices']=prices.summary(all_prices(S,fr)); c['sptype']={**{fusion.base(F_['species']):F_['type'] for F_ in c['deviants'] if F_['type'] in fusion.TYPES},**{n:t for n,t in fusion.SPECIES if n not in fusion.VARIANT}}; c['variant']=fusion.VARIANT
+            import targets
+            G={d['slot']:d['grade'] for d in c['deviants']}; L=[d for d in c['deviants'] if not any(t['level']=='X' for t in d['traits'])]; c['targets']=[]
+            for b in S.get('targets',[]):
+                try: g=targets.project(b,L,S['items'],G); c['targets'].append({**g,**targets.progress(g,L,S['items'],G)})
+                except ValueError: log()
+            c['needs']=targets.overview(c['targets'],L,S['items'],G)
+            return self.out(c)
+        if p=='/api/planning': return self.out(PLAN)
+        if p=='/api/backups': return self.out(backups())
+        if p=='/api/status': return self.out(JOB)
+        if p.startswith('/shots/'):
+            f=os.path.join(SHOTS,os.path.basename(p))
+            if os.path.isfile(f): return self.out(open(f,'rb').read(),'image/jpeg')
+        self.out({},code=404)
+    def do_POST(self):
+        if not self.local() or self.headers.get('X-Token')!=TOKEN: return self.out({'error':'Reload the page and try again.'},code=403)
+        try: b=json.loads(self.rfile.read(int(self.headers.get('Content-Length') or 0)) or b'{}')
+        except ValueError: return self.out({'error':'Bad request'},code=400)
+        if self.path=='/api/pick':
+            import webview
+            return self.out({'path':dialog(webview.FileDialog.OPEN,file_types=('Recordings (*.mp4;*.mkv;*.mov;*.flv;*.ts)','All files (*.*)'))})
+        if self.path=='/api/scan':
+            f=(b.get('path') or '').strip().strip('"')
+            if not os.path.isfile(f): return self.out({'error':'That recording could not be found.'},code=400)
+            with LOCK:
+                if JOB['running']: return self.out({'error':'Already reading a recording.'},code=409)
+                JOB.update(running=True,pct=0,msg='Starting',error='',done=0)
+            threading.Thread(target=scan,args=(f,b.get('mode')),daemon=True).start(); return self.out({'ok':1})
+        try:
+            if self.path=='/api/picture': return self.out({'deviant':add_picture(to_picture(base64.b64decode(b.get('data') or '')))})
+            if self.path=='/api/watch':
+                if b.get('start'):
+                    WATCH.update(id=str(b.get('id')),seq=ctypes.windll.user32.GetClipboardSequenceNumber())
+                    def warm():
+                        import picture, numpy as np
+                        with READ: picture.R.ocr(np.zeros((48,160,3),np.uint8))
+                    threading.Thread(target=warm,daemon=True).start(); return self.out({})
+                return self.out(wait_picture(str(b.get('id'))))
+            if self.path=='/api/unwatch': WATCH['id']=''; return self.out({})
+            if self.path=='/api/did': return self.out(did(b))
+            if self.path=='/api/simulate': return self.out(simulate(b))
+            if self.path=='/api/record': return self.out(simulate(b,True))
+            if self.path=='/api/price':
+                import prices
+                p=prices.clean({**b,'id':'','when':time.strftime('%Y-%m-%d %H:%M')})
+                if not p: raise ValueError('Fill in a price above 0, using numbers only.')
+                with LOCK: keep_prices([p]+my_prices())
+                return self.out({'ok':1})
+            if self.path=='/api/unprice':
+                with LOCK: keep_prices([p for p in my_prices() if p['id']!=b.get('id')])
+                return self.out({'ok':1})
+            if self.path=='/api/forget':
+                with LOCK: keep_history([e for e in history() if e['id']!=b.get('id')])
+                return self.out({'ok':1})
+            if self.path=='/api/share': return self.out(export(b))
+            if self.path=='/api/import': return self.out(bring_in())
+            if self.path=='/api/unfriend':
+                u=re.sub(r'[^0-9a-f]','',str(b.get('uid'))); p=os.path.join(FRIENDS,u+'.json')
+                if u and os.path.isfile(p): os.remove(p)
+                return self.out({'ok':1})
+            if self.path=='/api/decide': return self.out(decide(b))
+            if self.path in('/api/remove','/api/keep'):
+                with LOCK:
+                    c=load(); d=next((d for d in c['deviants'] if d['slot']==b.get('slot')),None)
+                    if not d: raise ValueError('That deviant is no longer in the list.')
+                    if self.path=='/api/keep': d['keep']=bool(b.get('on'))
+                    else: backup(); c['deviants'].remove(d); c.setdefault('gone',[]).extend([d['slot']] if d['slot']<FIRST else [])
+                    store(c); return self.out({'ok':1})
+            if self.path=='/api/backup':
+                with LOCK: backup()
+                return self.out(backups())
+            if self.path=='/api/restore':
+                f=os.path.basename(str(b.get('file'))); p=os.path.join(DATA,'backups',f)
+                if not re.fullmatch(r'catalog [\d -]+\.json',f) or not os.path.isfile(p): raise ValueError('That backup could not be found.')
+                with LOCK: c=json.load(open(p,encoding='utf8')); backup(); store(c)
+                return self.out({'ok':1})
+            if self.path=='/api/settings':
+                with LOCK:
+                    S=settings()
+                    if 'name' in b: S['name']=share_name(b['name'])
+                    if 'targets' in b:
+                        import targets
+                        c=load()['deviants']; S['targets']=[{**{k:g[k] for k in('id','kind','species','skill','activity','count')},'traits':g['traits'] if g['kind']=='custom' else []} for g in (targets.project(x,c,S['items'],{}) for x in b['targets'][:30])]
+                    if 'rank' in b:
+                        import ranks
+                        R=S.setdefault('ranks',{})
+                        for k,v in list(b['rank'].items())[:50]:
+                            if v in ranks.SCALE and (v!='X' or str(k)[:2]=='s|'): R[str(k)[:100]]=v
+                            else: R.pop(str(k),None)
+                    if 'points' in b:
+                        for k,v in list(b['points'].items())[:50]:
+                            try: S.setdefault('points',{})[str(k)[:100]]=max(-100,min(100,int(v)))
+                            except (ValueError,TypeError,OverflowError): S.setdefault('points',{}).pop(str(k),None)
+                    if 'bad' in b: S['bad']=[str(x) for x in b['bad']]
+                    if 'items' in b: S['items']=[dict(id=str(i['id']),kind=i['kind'] if i['kind'] in('animal','item','mutagen') else 'item',name=str(i['name'])[:80],trait=str(i['trait'])[:80],count=max(0,min(999,int(i['count']))),hard=i.get('hard') if i.get('hard') in('Easy','Medium','Hard','Very hard') else '',where=str(i.get('where') or '')[:300]) for i in b['items'] if str(i['name']).strip() and str(i['trait']).strip()]
+                    keep_settings(S); return self.out({'ok':1})
+            if self.path in('/api/suggest','/api/plan'):
+                import fusion
+                with LOCK: L=load()['deviants']; S=settings()
+                L=[d for d in L if not any(t['level']=='X' for t in d['traits'])]        # an unknown level cannot be matched
+                R=ranked(S); G={d['slot']:R.deviant(d,S['bad']) for d in L}; by={d['slot']:d for d in L}; its={i['id']:i for i in S['items']}
+                if self.path=='/api/plan': 
+                    PLAN['pct']=0; tell=lambda p:PLAN.update(pct=round(p*100)); t=None
+                    if b.get('project'):
+                        import targets
+                        q=next((x for x in S.get('targets',[]) if x.get('id')==b['project']),None)
+                        if not q: raise ValueError('That project is no longer there.')
+                        t=targets.project(q,L,S['items'],G); r=dict(steps=[],shop=[],wanted=[],left=[],lines=[],species=t['species'],chain=True,total=0,have=0)
+                        try:
+                            if t['left']: r=fusion.plan(L,S['items'],S['bad'],t['species'],tell,G,None if t['kind']=='any' else t,t['left'])
+                        except ValueError as e: r['problem']=str(e)
+                        r['project']=t['id']
+                    else: r=fusion.plan(L,S['items'],S['bad'],b.get('species') or '',tell,G)
+                    steps=r['steps']
+                else: r={'results':fusion.suggest(L,S['items'],b,S['bad'],grade=G)}; steps=r['results']
+                for s in steps: R.trade(s,by,its,S['bad'])
+                return self.out(r)
+        except ValueError as e: return self.out({'error':str(e)},code=400)
+        except Exception: log(); return self.out({'error':'Something went wrong. The details are in errors.txt in the data folder.'},code=500)
+        if self.path=='/api/save':
+            with LOCK:
+                c=load()
+                for d in c['deviants']:
+                    if d['slot']==b.get('slot'):
+                        for k in('species','type','skill','activity','fusion'):
+                            if k in b: d[k]=str(b[k]).strip()
+                        if 'traits' in b: d['traits']=[{**next((o for o in d['traits'] if o['name']==t['name']),{}),'name':str(t['name']).strip(),'level':str(t['level']).strip().upper()} for t in b['traits'] if str(t['name']).strip()]
+                        d['flags']=[]; d['checked']=True; store(c); return self.out(d)
+            return self.out({'error':'That slot is not in the list.'},code=404)
+        self.out({},code=404)
+
+def main():
+    u=ctypes.windll.user32; k=ctypes.WinDLL('kernel32',use_last_error=True)
+    ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID('DeviantMaster')
+    keep=k.CreateMutexW(None,False,'DeviantMasterRunning')
+    if ctypes.get_last_error()==183:                              # already open: bring that window forward
+        u.FindWindowW.restype=ctypes.c_void_p; h=u.FindWindowW(None,'Deviant Master')
+        if h: u.ShowWindow(ctypes.c_void_p(h),9); u.SetForegroundWindow(ctypes.c_void_p(h))
+        return
+    import webview
+    s=ThreadingHTTPServer(('127.0.0.1',0),H); s.daemon_threads=True   # Windows hands out a free address, so nothing can clash
+    threading.Thread(target=s.serve_forever,daemon=True).start()
+    w=webview.create_window('Deviant Master',f'http://127.0.0.1:{s.server_port}/',width=1280,height=860,min_size=(720,520))
+    w.events.closing+=lambda: not JOB['running'] or w.create_confirmation_dialog('Deviant Master','A recording is still being read. Close anyway?')
+    webview.start(icon=os.path.join(HERE,'icon.ico'))
+    for c in multiprocessing.active_children(): c.terminate()
+    os._exit(0)
+
+if __name__=='__main__':
+    multiprocessing.freeze_support()
+    try: main()
+    except Exception as e:
+        log(); ctypes.windll.user32.MessageBoxW(None,f'Deviant Master could not start.\n\n{e}','Deviant Master',16)

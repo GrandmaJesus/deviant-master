@@ -1,0 +1,55 @@
+# Deviant Master
+
+Deviant Master reads a recording or screenshots of your Once Human storage and turns them into a list of every deviant you own, with its ratings, traits and place in storage. Then it rates each one from 0 to 100 and works out your best fusions.
+
+**[Download for Windows](https://github.com/GrandmaJesus/deviant-master/releases/latest/download/Deviant-Master.zip)** · [Web page](https://grandmajesus.github.io/deviant-master.html) · [Privacy](PRIVACY.md)
+
+![The deviant list, with ratings and storage places](screenshots/list.png)
+
+## What it does
+
+- **Reads your storage.** Give it a screen recording or screenshots. Anything it is not sure about is marked for you to check.
+- **Rates every deviant.** A 0 to 100 rating and a rank from D to SSS, based on species, ratings, traits and fusion chances. A red X marks what can never be fused.
+- **Plans your fusions.** One button picks the parents, fodder and items for your best fusions, with the chances for each baby.
+- **Tracks your projects.** Say which deviants you want and how many, and see everything you still need to collect.
+- **Finds anything fast.** Search and filter by species, trait, level, rating or rank, and see where it sits in your storage.
+- **Tests a fusion first.** Try any mix on the simulation page before you spend anything in the game.
+- **Keeps prices and history.** Note what items cost, save your fusion results and compare them with the expected chances.
+- **Shares with friends.** Swap lists with friends as a file, or export yours to Excel.
+
+![A fusion plan](screenshots/fusions.png)
+
+![Ranks](screenshots/ranks.png)
+
+## Install
+
+1. Download the zip, right-click it and choose **Extract All**.
+2. Open **Deviant Master.exe** in the new folder. If Windows says it protected your PC, press **More info**, then **Run anyway**.
+3. Press **Read a full recording** or **Add screenshots**.
+
+It needs Windows 10 or 11 and the game in English.
+
+## Run it from the code
+
+You need Python 3.12 on Windows.
+
+```
+pip install -r requirements.txt
+python app.py
+```
+
+`python build.py` makes the program and the zip in your user folder.
+
+## Good to know
+
+- It only looks at pictures and video. It never clicks or presses keys in the game, and never reads or changes the game's memory or files.
+- Fusion chances come from what players have worked out. The game does not publish them all.
+- Ranks and trait ratings are GrandmaJesus's opinion. You can change every one of them.
+
+## Thanks
+
+Trait and deviant details come from the Full Deviation Guide & Traits sheet by HESIA (@n4tley), made with Anestic's Discord community.
+
+## License
+
+[BSD 2-Clause](LICENSE). This is a fan project and is not made or endorsed by the makers of Once Human.

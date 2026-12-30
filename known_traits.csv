@@ -1,0 +1,181 @@
+﻿trait,category,highest_level_known,if_no_number_and_end_seen,if_end_not_seen,confused_with,effect_or_variant,aliases,source
+Cheer Up,General,3,X,X,,"Max Mood up, Power recovery -5%",,HESIA sheet + Games Hub
+Covert Energy,General,5,1,X,,Max Power up,Convert Energy,HESIA sheet + Games Hub
+Optimist,General,5,1,X,,Max Mood up,,HESIA sheet + Games Hub
+Growing Pains,General,3,1,X,,"Max Power up, Mood recovery -5%",,HESIA sheet + Games Hub
+Power Rewind,General,2,1,X,,Power recovery up,,HESIA sheet + Games Hub
+Rise and Shine,General,5,1,X,,Mood recovery up,,HESIA sheet + Games Hub
+Stable Energy,General,,No level shown,X,,Max Power +30,,HESIA sheet + Games Hub
+Stable Vitality,General,,No level shown,X,,Max Mood +30,,HESIA sheet + Games Hub
+Upper Hand,General,,No level shown,X,,"At 0 Power, uses Mood to recover Power",,HESIA sheet + Games Hub
+Feeling Blue,General (negative),2,X,X,,Max Mood down,,Games Hub
+Worn-out,General (negative),2,1,X,,Max Power down,Worn Out,Games Hub
+Crack Shot,Combat,,No level shown,X,,Weapon DMG +5%,,HESIA sheet
+Sedantary,Combat,,No level shown,X,,Seen on screen in the Dec 29 recording; effect not known,,HESIA sheet
+Psychic Kid,Combat,,No level shown,X,,Status DMG +5%,,HESIA sheet
+Heavy and Solid,Combat,,No level shown,X,,"More load, more torso DMG reduction",,HESIA sheet
+Lighten Your Mind,Combat,,No level shown,X,,"Less load, more head DMG reduction",,HESIA sheet
+Power King,Combat,,No level shown,X,,"Max Load +25, move speed -5%",,HESIA sheet
+Brute Force,Combat,,No level shown,X,Brute Force Rules,"Max Load +15, move speed -5%",,HESIA sheet
+Long Distance Runner,Combat,,No level shown,X,,"Stamina use -20%, move speed -10%",,HESIA sheet
+Save Energy,Combat,,No level shown,X,,"Stamina use -10%, move speed -5%",,HESIA sheet
+Vegetative Calm,Combat,,No level shown,X,,"Max Stamina +15, move speed -5%",Vegatative Calm,HESIA sheet
+Beast of Burden,Combat,,No level shown,X,,Max Load +8,,HESIA sheet
+City Folk,Combat,,No level shown,X,,Max Load +15 in settlements,,HESIA sheet
+Durability,Combat,,No level shown,X,,Stamina use -5%,,HESIA sheet
+"Move More, Live Better",Combat,,No level shown,X,,Gains Power while sprinting,,HESIA sheet
+Street Rascal,Combat,,No level shown,X,,Move speed +10% in settlements,,HESIA sheet
+Two-Shift System,Combat,,No level shown,X,,Day: Max Load +16. Night: roll speed +12%,,HESIA sheet
+Wellbeing,Combat,,No level shown,X,,Max Stamina +10,,HESIA sheet
+Run Fast,Combat,,No level shown,X,,Move speed +5%,,HESIA sheet
+Stay Indoors,Combat,,No level shown,X,,Stamina use +8% in settlements,,Games Hub
+Buy 1 Get 2,Crafting,,No level shown,X,,5% chance +1 unit,,HESIA sheet
+Byproduct,Crafting,,No level shown,X,,Mood over 90%: 10% chance others get Power +2,,HESIA sheet
+Come As One,Crafting,,No level shown,X,,+1 unit per Territory deviant,,HESIA sheet
+Efficiency Above All,Crafting,,No level shown,X,,"Speed +20%, storage -30%",,HESIA sheet
+Efficiency First,Crafting,,No level shown,X,,Power drain interval -5% as printed,,HESIA sheet
+Leftover,Crafting,,No level shown,X,,"Mood over 20%: 10% chance others get Power +1, storage -20%",,HESIA sheet
+Mineral Talent,Crafting,,No level shown,X,,Oil Field: 20% chance +1 unit,,HESIA sheet
+One More Bottle,Crafting,,No level shown,X,,2% chance +2 units,,HESIA sheet
+Out of Scratch,Crafting,,No level shown,X,,3% chance no Power used,,HESIA sheet
+Piece of Cake,Crafting,,No level shown,X,,5% chance no Mood used,,HESIA sheet
+Productivity First,Crafting,,No level shown,X,,Production interval -5%,,HESIA sheet
+Speed Up,Crafting,,No level shown,X,,Production interval -10%,,HESIA sheet
+Stardust Empowerment,Crafting,,No level shown,X,,Pollution Zone: 20% chance no Power used,,HESIA sheet
+The Last Night,Crafting,,No level shown,X,,Production interval -15%,,HESIA sheet
+Waste Not,Crafting,,No level shown,X,,Mood over 90%: 5% chance others get Power +10,,HESIA sheet
+Work of Proficiency,Crafting,,No level shown,X,,5% chance no Power used,,HESIA sheet
+Eureka Moment,Crafting,,No level shown,X,,"1% chance +10 units, interval +50%. Same name as a Deviated trait",,Games Hub
+The Joy of Slacking Off,Crafting,,No level shown,X,,"10% chance no Mood used, speed -20%",,Games Hub
+Smooth Sheep Rustler,Crafting,,No level shown,X,,Mood under 20%: takes 5 Power from others,,Games Hub
+A World of Charm,Territory,,No level shown,X,,Dormant: 10% chance others get Mood +20,World of Charm,HESIA sheet
+An Old Hand Knows the Ropes,Territory,,No level shown,X,,"Work speed +10%, drains faster",,HESIA sheet
+Anti-Burnout,Territory,,No level shown,X,,Dormant: 20% chance others get Power +5,,HESIA sheet
+Devoted Laborer,Territory,,No level shown,X,,Drain interval +20%,,HESIA sheet
+Dream Wild,Territory,,No level shown,X,,Dormant: 10% chance others get Power +10,,HESIA sheet
+Gilded Oracle,Territory,,No level shown,X,,Extra ores (Digby Boy),,HESIA sheet
+Hydrophilic,Territory,,No level shown,X,,Dormant by water: Power recovery +30%,,HESIA sheet
+Living Map,Territory,,No level shown,X,,Production interval -5%,,HESIA sheet
+OnePlus,Territory,,No level shown,X,,"5% chance of rare crystals, slower return",,HESIA sheet
+Panovision,Territory,,No level shown,X,,Gather time -10%,,HESIA sheet
+Stardust Affinity,Territory,,No level shown,X,,Pollution Zone: 20% chance no Mood used,,HESIA sheet
+Sweet Talk,Territory,,No level shown,X,,Dormant: 20% chance others get Mood +5,,HESIA sheet
+Toxicologist,Territory,,No level shown,X,,Chance to bring back Acid (H37),,HESIA sheet
+Voluntary Overtime,Territory,,No level shown,X,,10% chance no Mood used,,HESIA sheet
+Water Dormancy,Territory,,No level shown,X,,Dormant by water: Mood recovery +30%,Water Dormacy,HESIA sheet
+Wild Wood Spirit,Territory,,No level shown,X,,5% chance of a deviated flower (Fetch-A-Lot),,HESIA sheet
+Workaholic,Territory,,No level shown,X,,Drain interval +10%,,HESIA sheet
+Lazy Bones,Territory (negative or mixed),,No level shown,X,,Territory work speed -5%,,Games Hub
+Slacking Off,Territory (negative or mixed),,No level shown,X,,Territory drain +5%,,Games Hub
+Baffling Behavior,Territory (negative or mixed),,No level shown,X,,Own Power drop: 10% chance others lose Power,,Games Hub
+Holding the Team Back,Territory (negative or mixed),,No level shown,X,,Own Mood drop: 10% chance others lose Mood,,Games Hub
+Heartthrob,Territory (negative or mixed),,No level shown,X,,"May drain others' Power, may give Mood at rest",,Games Hub
+Snooze Aficionado,Territory (negative or mixed),,No level shown,X,,"May drain others' Mood, may give Power at rest",,Games Hub
+Brute Force Rules,Deviated,,No level shown,X,,From Bear,,HESIA sheet + Games Hub
+Feline Creatures,Deviated,,No level shown,X,,From Leopard,,HESIA sheet + Games Hub
+Foul Symbiosis,Deviated,,No level shown,X,,From Boar,,HESIA sheet + Games Hub
+Herbivore,Deviated,,No level shown,X,,From Deer or Goat,,HESIA sheet + Games Hub
+Mind Massage,Deviated,,No level shown,X,,From Capybara,,HESIA sheet + Games Hub
+Moonlight Assault,Deviated,,No level shown,X,,From Wolf,,HESIA sheet + Games Hub
+Nightmare Waters,Deviated,,No level shown,X,,From Crocodile,,HESIA sheet + Games Hub
+Polar Beast,Deviated,,No level shown,X,,From Polar Bear,,HESIA sheet + Games Hub
+Top Grunt,Deviated,,No level shown,X,,From Buffalo,,HESIA sheet + Games Hub
+Clean and Hygienic,Deviated,,No level shown,X,,From Sink,,HESIA sheet + Games Hub
+Eureka Moment,Deviated,,No level shown,X,,From Small Signal Light. Same name as a Crafting trait,,HESIA sheet + Games Hub
+Extra Load,Deviated,,No level shown,X,,From any Carton,,HESIA sheet + Games Hub
+Knights of the Round Table,Deviated,,No level shown,X,,From any Table,,HESIA sheet + Games Hub
+Master of Temperatures,Deviated,,No level shown,X,,From any Fan,,HESIA sheet + Games Hub
+Music Resonance,Deviated,,No level shown,X,,From Jukebox,,HESIA sheet + Games Hub
+Neon Flicker,Deviated,,No level shown,X,,"From ""Like"" sign",,HESIA sheet + Games Hub
+Pollution Adaptation,Deviated,,No level shown,X,,From Modern Toilet,,HESIA sheet + Games Hub
+Precision Moment,Deviated,,No level shown,X,,From Desktop Electronic Clock,,HESIA sheet + Games Hub
+Warm Flame,Deviated,,No level shown,X,,From Candelabra,,HESIA sheet + Games Hub
+Forever Young,Deviated,,No level shown,X,,From Toy Statue,,HESIA sheet + Games Hub
+Chaos,Special,,No level shown,X,,"From Chaos Mutagens, works outside SCP. Always record",,HESIA sheet
+Ancient Scroll,Variant,,No level shown,X,,Butterfly's Emissary,,HESIA sheet
+Glistening Blue,Variant,,No level shown,X,,Butterfly's Emissary (Weakspot Master),Weakspot Master; Weakspot Master - Glistening Blue; Glistering Blue,HESIA sheet
+Starry Night,Variant,,No level shown,X,,Butterfly's Emissary (Praise the Moon),Praise the Moon,HESIA sheet
+Bursting Magma,Variant,,No level shown,X,,"By-the-Wind, Lonewolf's Whisper, Mini Wonder",,HESIA sheet
+Frigid Touch,Variant,,No level shown,X,,By-the-Wind,,HESIA sheet
+Lunar Oracle,Variant,,No level shown,X,,"By-the-Wind, Festering Gel, Lonewolf's Whisper, Pyro Dino, Snowsprite, Zapcam, Zeno-Purifier, Atomic Snail, Electric Eel",,HESIA sheet
+Christmas Spirit,Variant,,No level shown,X,,"Dr. Teddy, Pyro Dino, Atomic Snail, Chefosaurus Rex, Logging Beaver, Paper Doll",,HESIA sheet
+Aberrant Progeny,Variant,,No level shown,X,,"Dr. Teddy, Snow Globe, Upper World Spawn, Growshroom, Rain Man, Rebecca",,HESIA sheet
+Infrasonic Illusion,Variant,,No level shown,X,,"Many species, obtained in SCP, works outside it. Always record",,HESIA sheet
+Guardian Block,Variant,,No level shown,X,,Dr. Teddy,,HESIA sheet
+Pharaoh,Variant,,No level shown,X,,Enchanting Void,,HESIA sheet
+Starfall Inversion,Variant,,No level shown,X,,"Enchanting Void, Invincible Sun, Mini Feaster, Mini Wonder, Polar Jelly, Voodoo Doll",,HESIA sheet
+Gravity Abyss,Variant,,No level shown,X,,"Zapamander, Atomic Lighter, The Digby Boy",,HESIA sheet
+Marine Star,Variant,,No level shown,X,,Festering Gel (Starry Sky),Starry Sky,HESIA sheet
+Milk Sugar,Variant,,No level shown,X,,Festering Gel,,HESIA sheet
+Spring Rose,Variant,,No level shown,X,,Festering Gel (Praise the Sun),Praise the Sun,HESIA sheet
+Violet Robe,Variant,,No level shown,X,,Grumpy Bulb,,HESIA sheet
+Malevolent Sun,Variant,,No level shown,X,,Invincible Sun,,HESIA sheet
+Distant Tears,Variant,,No level shown,X,,Lonewolf's Whisper,,HESIA sheet
+Radiant Variant,Variant,,No level shown,X,,"Lonewolf's Whisper, Polar Jelly",,HESIA sheet
+Star Devourer,Variant,,No level shown,X,,Mini Feaster,,HESIA sheet
+Chefosaurus Rex Warrior,Variant,,No level shown,X,,Mr. Wish,,HESIA sheet
+Penguin Hope,Variant,,No level shown,X,,Mr. Wish,,HESIA sheet
+Mr. Wishmonmon,Variant,,No level shown,X,,Mr. Wishmonmon,,HESIA sheet
+Sailor Suit,Variant,,No level shown,X,,Shattered Maiden,,HESIA sheet
+Wandering Witch,Variant,,No level shown,X,,Shattered Maiden,,HESIA sheet
+Spring's Return,Variant,,No level shown,X,,Snowsprite,,HESIA sheet
+Fluffy Curse,Variant,,No level shown,X,,Voodoo Doll,,HESIA sheet
+Don't Get Wet,Variant,,No level shown,X,,Whalepup,,HESIA sheet
+Pink Block,Variant,,No level shown,X,,Zapamander,,HESIA sheet
+Fool's Memory,Variant,,No level shown,X,,Zapcam,,HESIA sheet
+Dissonant Resonance,Variant,,No level shown,X,,"Artisan's Touch, Gazocchio, Wish Box",,HESIA sheet
+Gold Lightning,Variant,,No level shown,X,,"Atomic Snail, Pup Buddy, Electric Eel",,HESIA sheet
+Oceanic Cottage,Variant,,No level shown,X,,Gingerbread House,,HESIA sheet
+Sunken Treasure,Variant,,No level shown,X,,Snow Globe,Sunken Treause,HESIA sheet
+Water Cube,Variant,,No level shown,X,,Space Turner,,HESIA sheet
+White Cliff Remnants,Variant,,No level shown,X,,Space Turner,,HESIA sheet
+Pumpkin Lantern,Variant,,No level shown,X,,Buzzy Bee,,HESIA sheet
+Radiant Flourish,Variant,,No level shown,X,,Buzzy Bee,,HESIA sheet
+Vacation,Variant,,No level shown,X,,Director Fox,,HESIA sheet
+Good Fortune,Variant,,No level shown,X,,Extradimensional Cat (Optimism),,HESIA sheet
+Heavy Ginger,Variant,,No level shown,X,,Extradimensional Cat (Water Dormancy),,HESIA sheet
+Moonlit Jewels,Variant,,No level shown,X,,Extradimensional Cat (Daydreaming),Daydreaming,HESIA sheet
+Alice,Variant,,No level shown,X,,Fetch-A-Lot Bunny (Woodland Spirit),Woodland Spirit,HESIA sheet
+Aquarius,Variant,,No level shown,X,,Fetch-A-Lot Bunny,,HESIA sheet
+Dark Rebel,Variant,,No level shown,X,,Fetch-A-Lot Bunny (Toxicologist),,HESIA sheet
+Gluttonous Bunny,Variant,,No level shown,X,,Fetch-A-Lot Bunny,,HESIA sheet
+Golden Toad,Variant,,No level shown,X,,Flame Essence,,HESIA sheet
+Prince,Variant,,No level shown,X,,Flame Essence,,HESIA sheet
+Extra Large,Variant,,No level shown,X,,Growshroom (Optimist),,HESIA sheet
+Green Touch,Variant,,No level shown,X,,Growshroom (Toxicologist),,HESIA sheet
+Shadowshroom,Variant,,No level shown,X,,Growshroom,,HESIA sheet
+Prototype,Variant,,No level shown,X,,H37,,HESIA sheet
+Submarine Attitude,Variant,,No level shown,X,,H37,,HESIA sheet
+Evergreen,Variant,,No level shown,X,,Hydronaut Fish,,HESIA sheet
+Silver Gentleman,Variant,,No level shown,X,,Nutcracker (Sweet Talk),,HESIA sheet
+Admiral,Variant,,No level shown,X,,Nutcracker,,HESIA sheet
+Christmas,Variant,,No level shown,X,Christmas Spirit,Nutcracker,,HESIA sheet
+Clear Lake,Variant,,No level shown,X,,Nutcracker,,HESIA sheet
+Copper Green,Variant,,No level shown,X,,Nutcracker,,HESIA sheet
+Lights and Shadows,Variant,,No level shown,X,,Nutcracker - Dappled Light (Workaholic),,HESIA sheet
+Dark Block,Variant,,No level shown,X,,Nutcracker,,HESIA sheet
+Date Brown,Variant,,No level shown,X,,Nutcracker,,HESIA sheet
+Deep Purple,Variant,,No level shown,X,,Nutcracker,,HESIA sheet
+Diamond Duke,Variant,,No level shown,X,,Nutcracker - Diamond Count,,HESIA sheet
+Twister Fairy Tale,Variant,,No level shown,X,,Nutcracker - Displaced Fairy Tale (Reserved Energy),Reserved Energy,HESIA sheet
+Elegant Purple,Variant,,No level shown,X,,Nutcracker (Imperfect Endless Motion),Imperfect Endless Motion,HESIA sheet
+Golden Era,Variant,,No level shown,X,,Nutcracker (Stable Vitality),,HESIA sheet
+Green Field,Variant,,No level shown,X,,Nutcracker,Green Filed,HESIA sheet
+Vivid Purple,Variant,,No level shown,X,,Nutcracker (Feisty Vitality),,HESIA sheet
+Purple,Variant,,No level shown,X,,Nutcracker - Normal (Power Rewind),Power Rewind - Purple,HESIA sheet
+Ocean Blue,Variant,,No level shown,X,,Nutcracker (Stardust Affinity),,HESIA sheet
+Sugar Guard,Variant,,No level shown,X,,Nutcracker,Suger Guard,HESIA sheet
+Tin Soldier,Variant,,No level shown,X,,Nutcracker (Stable Energy),,HESIA sheet
+Wood Yellow,Variant,,No level shown,X,,Nutcracker,,HESIA sheet
+Witch's Beloved,Variant,,No level shown,X,,Paper Doll,,HESIA sheet
+Childlike Whimsy,Variant,,No level shown,X,,Rain Man,,HESIA sheet
+Light Rain,Variant,,No level shown,X,,Rain Man,,HESIA sheet
+Youthful Heart,Variant,,No level shown,X,,Rain Man,,HESIA sheet
+Fine Brew,Variant,,No level shown,X,,Tar Pudding,,HESIA sheet
+Radiance,Variant,,No level shown,X,,Tar Pudding,,HESIA sheet
+Emerald,Variant,,No level shown,X,,The Digby Boy,,HESIA sheet
+Fortune Dice,Variant,,No level shown,X,,The Digby Boy,,HESIA sheet
+Free Passage,Variant,,No level shown,X,,The Digby Boy,,HESIA sheet
+Prism,Variant,,No level shown,X,,The Digby Boy (Voluntary Overtime),,HESIA sheet
+Pure Gold,Variant,,No level shown,X,,The Digby Boy (Gilded Oracle),,HESIA sheet
+Crit DMG,Ignored (SCP),,skip,skip,,"SCP scenario trait, cosmetic elsewhere. Skip: never record or flag",,Game screenshot 2

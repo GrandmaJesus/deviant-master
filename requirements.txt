@@ -1,0 +1,8 @@
+numpy==2.6.0
+onnxruntime==1.32.0
+opencv-python-headless==5.1.0.95
+pillow==13.0.0
+pyinstaller==6.22.3
+pywebview==6.2.1
+rapidfuzz==4.0.1
+rapidocr-onnxruntime==1.4.4
