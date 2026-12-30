@@ -90,7 +90,7 @@ def export(b):
     else:
         people=[(S['name'],c,S['items'],traitrows(S,c))]+[(x['name'],dict(deviants=x['parts'].get('deviants',{}).get('list',[])),x['parts'].get('items',[]),x['parts'].get('traits',[])) for x in fr]; sh=[]; t=lambda d:', '.join((x['name']+' '+x['level']).strip() for x in d['traits']); num=lambda v:int(v) if str(v).isdigit() else v
         dn=lambda d:f"{d['species']} {d['skill']}/{d['activity']}"+(f" ({t(d)})" if d['traits'] else '') if 'species' in d else d['name']
-        if 'deviants' in parts: sh.append(('Deviants',[['Whose','Slot','Row','Position','Species','Type','Skill','Activity','Fusion chances','Traits','Rank','Rating','Locked','Needs checking']]+[[w,*(['Added','',''] if d.get('added') else [d['slot'],d['row'],d['col']]),d['species'],d['type'],num(d['skill']),num(d['activity']),num(d['fusion']),t(d),rk.SCALE[R.deviant(d,S['bad'])],R.score(d,S['bad']) if d['fusion']!='Cannot be fused' else '','Yes' if d.get('keep') else '','; '.join(d.get('flags',[]))] for w,q,_,_ in people for d in q['deviants']]))
+        if 'deviants' in parts: sh.append(('Deviants',[['Whose','Slot','Row','Position','Species','Type','Skill','Activity','Fusion chances','Traits','Rank','Rating','Locked','Linked','Needs checking']]+[[w,*(['Added','',''] if d.get('added') else [d['slot'],d['row'],d['col']]),d['species'],d['type'],num(d['skill']),num(d['activity']),num(d['fusion']),t(d),rk.SCALE[R.deviant(d,S['bad'])],R.score(d,S['bad']) if d['fusion']!='Cannot be fused' else '','Yes' if d.get('keep') else '','Yes' if d.get('linked') else '','; '.join(d.get('flags',[]))] for w,q,_,_ in people for d in q['deviants']]))
         if 'items' in parts: sh.append(('Items and mutagens',[['Whose','Kind','Name','Trait','How many','Rank','Difficulty','Where']]+[[w,i['kind'].capitalize(),i['name'],i['trait'],i['count'],rk.SCALE[R.item(i)],i['hard'],i['where']] for w,_,q,_ in people for i in q]))
         if 'projects' in parts:
             import targets
@@ -138,6 +138,8 @@ def keep_locks(old,new):
     sig=lambda d:(d['species'],d['skill'],d['activity'],sorted((t['name'],t['level']) for t in d['traits'])); L=[sig(d) for d in old if d.get('keep')]; lost=0
     for o in old:
         if o.get('for') and (d:=next((d for d in new if not d.get('for') and sig(d)==sig(o)),None)): d['for']=o['for']
+    for o in old:                                                # what the user said about the chain goes before what was seen
+        if o.get('link_set') and (d:=next((d for d in new if not d.get('link_set') and sig(d)==sig(o) and bool(d.get('linked'))!=bool(o['linked'])),None)) and sum(sig(x)==sig(o) for x in new)==1: d.update(linked=o['linked'],link_set=True)
     for s in L:
         d=next((d for d in new if not d.get('keep') and sig(d)==s),None)
         if d: d['keep']=True
@@ -195,6 +197,7 @@ def decide(b):
                 for u in o['traits']:
                     if t['name']==u['name'] and t['level']=='X': t['level']=u['level']
             c['deviants'].remove(d); n={**d,**{k:o[k] for k in('slot','row','col','keep','when','kept','added') if k in o}}
+            if o.get('linked') and 'linked unclear' in d['flags']: n['linked']=True; n['flags']=[f for f in d['flags'] if f!='linked unclear']
             if 'added' not in o: n.pop('added',None); n.pop('when',None)
             c['deviants'][c['deviants'].index(o)]=n
         else: raise ValueError('Unknown choice.')
@@ -214,6 +217,7 @@ def did(b):
         if None in pa or pa[0] is pa[1] or any(f not in by and f not in its for f in fo): raise ValueError('Your list has changed since this plan was made. Press the button again for a new plan.')
         if any(x in by and by[x].get('keep') for x in(b.get('a'),b.get('b'),*fo)): raise ValueError('One of these deviants is locked. Unlock it first, or make a new plan.')
         if any(not str(p['fusion']).isdigit() or int(p['fusion'])<1 for p in pa): raise ValueError('One of these parents has no fusion chance left in your list.')
+        if any(p.get('linked') for p in pa): raise ValueError('One of these parents is linked, so the game does not accept it. Make a new plan.')
         sp=str(b.get('species')); par=next((p for p in pa if fusion.base(p['species'])==sp),None)
         if not par: raise ValueError('The baby has to be one of the two parents\' species.')
         n=dict(row=0,col=0,slot=max([FIRST-1]+list(by))+1,added=True,kept=True,when=time.strftime('%Y-%m-%d %H:%M'),skipped=[],flags=[],checked=True,**baby_from(b,par['type']))
@@ -267,6 +271,7 @@ def scan(path,mode):
                 by={d['slot']:d for d in c['deviants']}
                 for d in r['deviants']:
                     o=by.get(d['slot']); by[d['slot']]=d if not o else o if o.get('checked') else reader.merge(o,d)
+                    if o and o.get('checked') and d.get('linked') and 'linked' not in o: o['linked']=True
                 c['deviants']=[by[k] for k in sorted(by)]; c['total']=c['total'] or r['total']; c['source'].append(os.path.basename(path))
             else: lost=keep_locks(c['deviants'],r['deviants']); c={'total':r['total'],'deviants':r['deviants'],'source':[os.path.basename(path)],'note':''}
             if not c['total']: note='The storage count (like 252/336) could not be read, so skipped slots cannot be checked.'
@@ -381,7 +386,8 @@ class H(BaseHTTPRequestHandler):
                 with LOCK:
                     c=load(); d=next((d for d in c['deviants'] if d['slot']==b.get('slot')),None)
                     if not d: raise ValueError('That deviant is no longer in the list.')
-                    if self.path=='/api/keep': d['keep']=bool(b.get('on'))
+                    if self.path=='/api/keep' and 'linked' in b: d['linked']=bool(b['linked']); d['link_set']=True
+                    elif self.path=='/api/keep': d['keep']=bool(b.get('on'))
                     else: backup(); c['deviants'].remove(d); c.setdefault('gone',[]).extend([d['slot']] if d['slot']<FIRST else [])
                     store(c); return self.out({'ok':1})
             if self.path=='/api/backup':
@@ -463,6 +469,7 @@ class H(BaseHTTPRequestHandler):
                                 S=settings(); S.setdefault('names',{})[old]=s; keep_settings(S)      # a renamed deviant: next time it is read as what it really is
                         for k in('species','type','skill','activity','fusion'):
                             if k in b: d[k]=str(b[k]).strip()
+                        if 'linked' in b: d['linked']=bool(b['linked']); d['link_set']=True
                         if 'traits' in b: d['traits']=[{**next((o for o in d['traits'] if o['name']==t['name']),{}),'name':str(t['name']).strip(),'level':str(t['level']).strip().upper()} for t in b['traits'] if str(t['name']).strip()]
                         d['flags']=[]; d['checked']=True; store(c); return self.out(d)
             return self.out({'error':'That slot is not in the list.'},code=404)

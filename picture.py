@@ -4,7 +4,7 @@ import reader as R, detect as D
 fuzz=R.fuzz; GAP=17                                              # empty columns between the end of a scrolling name and its next start
 
 def find(im):
-    """-> game-sized canvas holding the popup, popup x, y, contrast, and the picture's bottom edge on that canvas"""
+    """-> game-sized canvas holding the popup, popup x, y, the picture's bottom edge on that canvas, and whether it is linked"""
     h,w=im.shape[:2]; best=None
     for k in dict.fromkeys([round(D.H/h,4) if h>=700 and w>h else 1.0,1.0,1.3333,.6667,1.7778,.9]):
         if h*k<150 or w*k<300 or h*k>4400: continue
@@ -13,11 +13,11 @@ def find(im):
         if p and (best is None or p[2]>best[1][2]+.01): best=(f,p)
         if best and best[1][2]>.93: break
     if best is None: raise ValueError('No deviant popup was found in this picture. Hover a deviant in storage so its popup shows, then take the screenshot.')
-    f,(x,y,_,con)=best; h,w=f.shape[:2]
+    f,(x,y,_,con)=best; h,w=f.shape[:2]; chain=D.linked(f)
     if con<R.SOLID: raise ValueError('The popup was still fading in. Take the screenshot again once it is fully visible.')
     if x+12<0 or y-60<0 or x+552>w or y+182>h: raise ValueError('Part of the popup is cut off in this picture. Include all of it, from the name down to the traits.')
     X,Y=100,200; c=np.zeros((D.H,D.W,3),np.uint8); x0,y0=max(0,x-X),max(0,y-Y); s=f[y0:y0+D.H-Y,x0:x0+D.W-X]; oy,ox=max(0,Y-y),max(0,X-x)
-    c[oy:oy+s.shape[0],ox:ox+s.shape[1]]=s; return c,x-x0+ox,y-y0+oy,h-y0+oy
+    c[oy:oy+s.shape[0],ox:ox+s.shape[1]]=s; return c,x-x0+ox,y-y0+oy,h-y0+oy,chain
 
 def pieces(g):
     m=R.ink(g); xs=np.where(m)[0]; out=[]
@@ -89,7 +89,7 @@ def read_trait(c,who=''):
     r['end_seen']=any(not p['cut_r'] for p in got); r.update(name=n,level=(lev or 'X') if lv else ''); return r
 
 def read_picture(im,shots=None):
-    f,x,y,bottom=find(im); c=R.crops(f,x,y)
+    f,x,y,bottom,chain=find(im); c=R.crops(f,x,y)
     if c is None: raise ValueError('The popup could not be read in this picture.')
     fl=[]; name,ok,_=R.species(c['head']); sk,_=R.digit([c['skill']]); ac,_=R.digit([c['act']]); fu,_=R.fusion([c['fus']])
     n=sum(k[0]=='t' and k[1:].isdigit() for k in c); hd=fuzz.ratio(R.norm(R.ocr(f[y+198:y+240,x+16:x+150])[0]),'traits')>=70
@@ -102,9 +102,10 @@ def read_picture(im,shots=None):
     if sk not in list('12345'): fl.append('skill rating unclear')
     if ac not in list('12345'): fl.append('activity rating unclear')
     if not fu: fl.append('fusion chances unclear')
+    if chain is None and fu.isdigit() and fu!='0': fl.append('linked unclear')
     if bottom<y+254+58*((n+1)//2)+42: fl.append('the bottom of the popup is cut off, so a trait may be missing')
     for t in kept: fl+=[f"{t['name']}: {a}" for a in t['flags']]
-    d=dict(row=0,col=0,slot=0,added=True,species=name,type=R.kind(c['tag']),skill=sk,activity=ac,fusion=fu,traits=[{k:t[k] for k in('name','level','color','raw','end_seen')} for t in kept],skipped=[t['raw'] for t in tr if t.get('skipped')],flags=fl)
+    d=dict(row=0,col=0,slot=0,added=True,species=name,type=R.kind(c['tag']),skill=sk,activity=ac,fusion=fu,linked=bool(chain),traits=[{k:t[k] for k in('name','level','color','raw','end_seen')} for t in kept],skipped=[t['raw'] for t in tr if t.get('skipped')],flags=fl)
     if shots:
         fit=lambda i:cv2.copyMakeBorder(i,0,2,0,max(0,500-i.shape[1]),cv2.BORDER_CONSTANT)[:, :500]
         rows=[fit(c['head']),fit(np.hstack([c['skill'],c['act'],c['fus']]))]+[fit(np.hstack([c[f't{j}'] for j in range(i,min(i+2,n))])) for i in range(0,n,2)]

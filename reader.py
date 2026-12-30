@@ -31,6 +31,7 @@ def scan_part(a):
         if i%step==0:
             f=D.normalise(cap.retrieve()[1]); g=cv2.cvtColor(f,cv2.COLOR_BGR2GRAY); r={'t':i/rate,'slot':D.slot(f)}
             r['bar']=D.bar_profile(f); p=D.popup(g)
+            if int(r['t']*FPS)%4==0: r['links']=D.links(g)
             if p and p[3]>=100:
                 c=crops(f,p[0],p[1])
                 if c: r.update(p=p,c={k:cv2.imencode('.png',v,[16,1])[1] for k,v in c.items()})
@@ -255,6 +256,18 @@ def segments(fr):
         elif 'c' in r and cur and r['t']-cur[-1]['t']<.12: pass
     return seg
 
+def linked_slots(fr,total):
+    """Slots that show the chain. Every square in view is checked, because the popup often hides the corner of its own."""
+    n={}
+    for r in fr:
+        if not r.get('links') or not r['slot'] or r.get('guess'): continue
+        y=r['slot'][1]; scroll,margin=D.scroll_rows(r['bar'],y,total or 336)
+        if margin<3: continue
+        for c,t in r['links']:
+            k=round((t-y)/D.PITCH)
+            if abs(t-y-k*D.PITCH)<6: s=(int(round((y-D.GY+scroll)/D.PITCH))+k)*D.COLS+c+1; n[s]=n.get(s,0)+1
+    return {s for s,k in n.items() if k>1}
+
 def total_count(fr):
     v=[]
     for r in fr:
@@ -313,6 +326,8 @@ def read_segment(s,total,shots):
 
 def merge(a,b):
     """Two looks at the same slot: keep the longer look, fill levels the other one saw."""
+    if b.get('linked') and 'linked' not in a: a['linked']=True
+    if a.get('linked') and 'linked' not in b: b['linked']=True
     if (a['species'],a['skill'],a['activity'])!=(b['species'],b['skill'],b['activity']):
         k=a if a['seen']>=b['seen'] else b; k['flags']=list(dict.fromkeys(k['flags']+['two different readings for this slot'])); return k
     k,o=(a,b) if (a['seen'],-len(a['flags']))>=(b['seen'],-len(b['flags'])) else (b,a)
@@ -331,6 +346,9 @@ def read_video(path,progress=lambda p,m:None,shots=None):
     for i,d in enumerate(looks):
         near=[x for x in looks[max(0,i-2):i+3] if x is not d]
         if 'storage position unclear' in d['flags'] and any(abs(x['slot']-d['slot'])==1 for x in near) and all(x['slot']!=d['slot'] or x['species']==d['species'] for x in looks): d['flags'].remove('storage position unclear')
+    chain=linked_slots(fr,total)
+    for d in looks:
+        if d['slot'] in chain: d['linked']=True
     for d in looks: by[d['slot']]=merge(by[d['slot']],dict(d)) if d['slot'] in by else dict(d)
     return dict(total=total,deviants=[by[k] for k in sorted(by)],looks=looks,seconds=round(time.time()-t0,1))
 

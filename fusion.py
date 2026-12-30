@@ -67,7 +67,8 @@ def skill(a,b):
     return tuple(r),h==5 and l in(1,3,4)
 
 def num(v): return int(v) if str(v).isdigit() else 0
-def can_parent(d): return num(d['fusion'])>0 and num(d['skill']) and num(d['activity'])
+# a linked deviant (chain on its icon) can show a fusion chance, but the game does not accept it as a parent
+def can_parent(d): return num(d['fusion'])>0 and not d.get('linked') and num(d['skill']) and num(d['activity'])
 def can_fodder(d): return d['fusion']!='Cannot be fused'
 
 def suggest(deviants,items,goal,bad,limit=25,grade={}):
@@ -100,6 +101,7 @@ def suggest(deviants,items,goal,bad,limit=25,grade={}):
         return 2*grade.get(d['slot'],0)+num(d['skill'])+num(d['activity'])+6*(num(d['fusion'])>0)+3*sum(t['name'] not in bad for t in d['traits'])+4*(base(d['species'])!=d['species'])
     if by.get(goal.get('parent'),{}).get('keep'): raise ValueError('That deviant is locked. Unlock it in your list first.')
     P=[d for d in deviants if can_parent(d) and d['slot'] not in spare and not d.get('keep')]; lock=by.get(goal.get('parent'))
+    if lock and lock.get('linked'): raise ValueError('That deviant is linked, so it cannot be a parent.')
     if goal.get('parent') and (not lock or not can_parent(lock)): raise ValueError('That deviant has no fusion chance left, so it cannot be a parent.')
     pairs=[(lock,y) for y in P if y is not lock] if lock else list(itertools.combinations(P,2))
     if sp: pairs=[(x,y) for x,y in pairs if sp in(F[x['slot']]['sp'],F[y['slot']]['sp'])]
@@ -208,7 +210,7 @@ def plan(deviants,items,bad,species='',tell=lambda p:None,grade={},goal=None,nee
     if species and not tgt:
         n=sum(F[d['slot']]['sp']==species for d in deviants)
         if any(can_parent(d) and F[d['slot']]['sp']==species for d in deviants): raise ValueError(f'Every {species} with a fusion chance is locked. Unlock one in your list first.')
-        raise ValueError(f'Your list has {n} {species}, but none with a fusion chance left. The baby is always one of the two parents\' species, so you need one with a fusion chance first.' if n else f'There is no {species} in your list.')
+        raise ValueError(f'Your list has {n} {species}, but none that can be a parent: they have no fusion chance left or are linked. The baby is always one of the two parents\' species, so you need one with a fusion chance first.' if n else f'There is no {species} in your list.')
     if len(P)<2: raise ValueError('You need at least two unlocked deviants with a fusion chance left.')
     # a parent stays in storage, so only fodder is used up. Good deviants, kept ones and ones with a chance left are never fodder.
     free=sorted((d for d in deviants if can_fodder(d) and not num(d['fusion']) and not d.get('keep') and val[d['slot']]<45 and grade.get(d['slot'],0)<GUARD),key=lambda d:(grade.get(d['slot'],0),own[d['slot']])); stock={i['id']:[i,item_fact(i),num(i['count'])] for i in items if num(i['count'])>0}

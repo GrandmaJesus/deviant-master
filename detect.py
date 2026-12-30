@@ -25,6 +25,24 @@ def popup(gray):
     contrast=float(np.percentile(gray[y0+dy:y0+dy+LBL.shape[0],x0+dx:x0+dx+LBL.shape[1]],97))
     return (x0+dx-LBL_DX,y0+dy,s,contrast) if s>.75 else None
 
+LINK=cv2.imread(os.path.join(HERE,'templates','linked.png'),0)  # the chain in the top left corner of a linked deviant's square
+def links(gray):
+    """-> (column, top y) of every square in view that shows the chain. Real ones score .98, the next best thing .53."""
+    out=[]
+    for c in range(COLS):
+        x=GX+c*PITCH; r=cv2.matchTemplate(gray[VIEW_TOP:VIEW_BOT,x:x+38],LINK,cv2.TM_CCOEFF_NORMED).max(1)
+        while r.max()>.75: y=int(r.argmax()); out.append((c,y+VIEW_TOP-4)); r[max(0,y-40):y+40]=0
+    return out
+
+def linked(f):
+    """For a screenshot: is the outlined square linked? None when its top left corner is hidden behind the popup."""
+    m=teal(f); h=cv2.erode(m.astype(np.uint8),np.ones((1,60),np.uint8),anchor=(0,0)); v=cv2.erode(m.astype(np.uint8),np.ones((40,1),np.uint8),anchor=(0,0))
+    v=cv2.dilate(v,np.ones((5,5),np.uint8)); g=cv2.cvtColor(f,cv2.COLOR_BGR2GRAY)
+    for y,x in np.argwhere((h>0)&(v>0))[:50]:
+        w=g[max(0,y-4):y+40,max(0,x-4):x+42]
+        if w.shape[0]>=LINK.shape[0] and w.shape[1]>=LINK.shape[1]: return bool(cv2.matchTemplate(w,LINK,cv2.TM_CCOEFF_NORMED).max()>.75)
+    return None
+
 def teal(f):
     b,g,r=[f[...,i].astype(np.int16) for i in range(3)]
     return (g>150)&(g-r>70)&(b-r>40)&(g>=b)

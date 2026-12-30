@@ -157,7 +157,7 @@ def more(L,items,sp,bad,G,R,count=1,no=None,same=False):
     P=[d for d in L if F.can_parent(d) and not d.get('keep')]; A=[(d,1.0) for d in P if f_[d['slot']]['sp']==sp]
     if not A:
         if any(F.can_parent(d) for d in mine): raise ValueError(f'Every {sp} with a fusion chance is locked. Unlock one in your list first.')
-        raise ValueError(f'Your list has {len(mine)} {sp}, but none with a fusion chance left. You need one with a chance to make more.')
+        raise ValueError(f'Your list has {len(mine)} {sp}, but none that can be a parent: they have no fusion chance left or are linked. You need one with a chance to make more.')
     other=[d for d in P if f_[d['slot']]['sp']!=sp]
     if same and len(A)<2: raise ValueError(f'You need two unlocked {sp} with a fusion chance left to fuse them with each other, and you have one. Pair it with another species instead.')
     if not other and not same: raise ValueError(f'You need an unlocked deviant of another species with a fusion chance left, to go with your {sp}. If you left some out, allow one of them.')

@@ -65,7 +65,7 @@ class Ranks:
             z=F.slot_of(t['name']); i=0 if z=='general' else 2 if z=='deviated' else 1; v=s.part(sp,typ,i,(t['name'],t['level']),bad,sleeps)
             if v<0: minus+=v
             else: good[i]=max(good[i],v)
-        P=[('species',SPECIES[min(6,s.species(d['species']))]),('ratings',RATING[min(5,F.num(d['skill']))]+RATING[min(5,F.num(d['activity']))]),('good traits',sum(good)),('fusion chance',CHANCE if F.num(d['fusion'])>0 else 0),('bad traits',minus)]
+        P=[('species',SPECIES[min(6,s.species(d['species']))]),('ratings',RATING[min(5,F.num(d['skill']))]+RATING[min(5,F.num(d['activity']))]),('good traits',sum(good)),('fusion chance',CHANCE if F.num(d['fusion'])>0 and not d.get('linked') else 0),('bad traits',minus)]
         t=max(0,min(100,round(sum(v for _,v in P)*100/FULL))); return (t,[[n,round(v*100/FULL)] for n,v in P]) if why else t
     def deviant(s,d,bad): return X if not F.can_fodder(d) or s.species(d['species'])==X else of(s.score(d,bad))
     def baby(s,det,bad):

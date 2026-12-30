@@ -1,6 +1,6 @@
 """The setup file: one exe that puts Deviant Master on a PC, updates it, and never touches the list in its data folder."""
 import ctypes, os, queue, shutil, subprocess, sys, threading, winreg, zipfile
-APP='Deviant Master'; EXE=APP+'.exe'; KEY=r'Software\Microsoft\Windows\CurrentVersion\Uninstall\DeviantMaster'; VERSION='1.7'
+APP='Deviant Master'; EXE=APP+'.exe'; KEY=r'Software\Microsoft\Windows\CurrentVersion\Uninstall\DeviantMaster'; VERSION='1.8'
 HERE=os.path.dirname(os.path.abspath(__file__)); NOWIN=0x08000000
 
 def running():
