@@ -428,6 +428,9 @@ class H(BaseHTTPRequestHandler):
                             if t['left']: r=fusion.plan(L,S['items'],S['bad'],t['species'],tell,G,None if t['kind']=='any' else t,t['left'],no)
                         except ValueError as e: r['problem']=str(e)
                         r['project']=t['id']
+                    elif b.get('more'):
+                        import targets
+                        r=targets.more(L,S['items'],b.get('species') or '',S['bad'],G,R,fusion.num(b.get('count')) or 1,no)
                     elif b.get('copy'):
                         import targets
                         goal=targets.copy_goal(L,S['items'],G,R,S['bad'])
@@ -437,7 +440,7 @@ class H(BaseHTTPRequestHandler):
                     steps=r['steps']
                 else: r={'results':fusion.suggest(L,S['items'],b,S['bad'],grade=G)}; steps=r['results']
                 for s in steps:
-                    if b.get('copy'): s['baby_rank']=ranks.SCALE[R.baby(s,S['bad'])]            # a cheap baby is the point here
+                    if b.get('copy') or b.get('more'): s['baby_rank']=ranks.SCALE[R.baby(s,S['bad'])]            # a cheap or uncertain baby is the point here
                     else: R.trade(s,by,its,S['bad'])
                 return self.out(r)
         except ValueError as e: return self.out({'error':str(e)},code=400)
