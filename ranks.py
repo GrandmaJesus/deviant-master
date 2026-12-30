@@ -37,6 +37,9 @@ class Ranks:
         if l is None or not k: return p
         m=LEVELS[k]; x=int(l) if str(l).isdigit() else 1
         return round(p*(x+1)/(m+1)) if p<0 else round(p*(.35+.65*(x-1)/max(1,m-1))) if x<m else p
+    def rated(s,n):
+        """Whether this is a real trait with a rating, and not a special version of a species."""
+        b,_,v=n.partition(' – '); return n in s.pts or any(x in POINTS for x in(n,v,b)) or n in SOURCE
     def trait(s,n,l=None): return of(max(0,s.points(n,l)))
     def dormant(s,n): b,_,v=n.partition(' – '); return any((POINTS.get(x) or {}).get('dormant') for x in(n,v,b))
     def card(s,n):

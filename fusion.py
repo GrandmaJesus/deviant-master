@@ -360,3 +360,60 @@ def plan(deviants,items,bad,species='',tell=lambda p:None,grade={},goal=None,nee
         steps.append(dict(_=(F[i],F[j],rating(x,y),fo,v,q),a=i,b=j,fodder=take(fo,ban),no=sorted(ban),score=v,perfect=q,best=[[text(t) for t in z] for z in bf(top['species'],top['type'])],**det))
     steps.sort(key=lambda s:(-s['perfect'],-s['score'])); inn={z for m in M for z in m}
     return dict(shop=shop(steps),steps=steps,left=[d['slot'] for d in P if d['slot'] not in inn],wanted=wanted(),species='',chain=False)
+
+# ---------- copying a good trait onto a cheap deviant ----------
+GOOD=30                                                          # a trait worth this many points is worth copying
+def copies(deviants,bad,grade,R,count=10,no=None,first=None):
+    """A line of up to `count` fusions that makes as many copies of good traits as it can. A carrier keeps its trait and the baby of a
+    low deviant gets it too. Such a baby has a fusion chance of its own, so it can pass the trait on in a later step.
+    first: {trait: how many copies to make before anything else}
+    no: {"trait#1": [slots turned down for the first copy of that trait]}"""
+    bad=set(bad); NO={str(k):{str(x) for x in v} for k,v in (no or {}).items()}; F={d['slot']:fact(d) for d in deviants}; sc={d['slot']:R.score(d,bad) for d in deviants}; own={}; count=max(1,min(200,count))
+    lw={d['slot']:max(grade.get(d['slot'],0),min(6,R.species(d['species']))) for d in deviants}; low=lambda d:lw[d['slot']]; rank=lambda d:(low(d),sc[d['slot']])
+    def traits(d): f=F[d['slot']]; return [(0,k) for k in f['general']]+[(1,k) for k,_ in f['typed']]+[(2,k) for k in f['deviated']]
+    for d in deviants:
+        for i,k in traits(d):
+            if k[0] not in bad and R.rated(k[0]) and R.points(k[0],k[1] or None)>=GOOD: own.setdefault((i,k),[]).append(d)
+    good={d['slot'] for L in own.values() for d in L}; isbad={d['slot']:any(t['name'] in bad for t in d['traits']) for d in deviants}
+    P=sorted((d for d in deviants if can_parent(d) and not d.get('keep')),key=rank); cheap=lambda d:low(d)<3 and d['slot'] not in good and not isbad[d['slot']] and not d.get('keep') and can_fodder(d)
+    pool=[d for d in deviants if cheap(d) and not num(d['fusion'])]; busy=set(); gone=set(); steps=[]; stuck=[]; T={}; blank=lambda f,i,ty:not([x for x,z in f['typed'] if z==ty] if i==1 else f[('general','typed','deviated')[i]])
+    kinds={(base(d['species']),d['type']) for d in deviants if d['type']}; use={}
+    for sp,ty in kinds:
+        for t in {tuple(t) for o in best_for(sp,ty) for t in o}: use[t]=use.get(t,0)+1/len(kinds)
+    # how much one more copy is wanted: a high rating counts most, then how many kinds of deviant use the trait at its best, then how few you have
+    want=lambda k,have:R.points(k[0],k[1] or None)**2/100*(1+use.get(tuple(k),0))/(1+have/5)
+    for (i,k),L in own.items():
+        ch=[d for d in P if any(d is x for x in L)]; T[i,k]=dict(name=text(k),pts=R.points(k[0],k[1] or None),ty=slot_of(k[0]) if i==1 else None,has={d['slot'] for d in L},ch=len(ch),src=[(d,1.0) for d in ch if grade.get(d['slot'],0)<6],want=want(k,len(L)),made=0,exp=0,cand=None,save=bool(ch) and all(grade.get(d['slot'],0)>=6 for d in ch))
+    def find(i,k,t):
+        """The best next fusion for this trait: (value, chance, parents, fodder)"""
+        ban=NO.get(f"{t['name']}#{t['made']+1}",set()); ty=t['ty']; free=lambda d:d['slot'] not in busy and str(d['slot']) not in ban; top=None
+        A=sorted(((d,r) for d,r in t['src'] if free(d)),key=lambda z:(-z[1],rank(z[0])))[:5]; B=[d for d in P if free(d) and d['slot'] not in t['has'] and (not ty or d['type']==ty)][:40]
+        fod=sorted((d for d in pool if d['slot'] not in gone and str(d['slot']) not in ban and blank(F[d['slot']],i,ty)),key=lambda d:(len(d['traits'])>0,*rank(d)))
+        for a,r in A:
+            for b in B:
+                fa,fb=F[a['slot']],F[b['slot']]; sp=F[min((a,b),key=rank)['slot']]['sp']; same=[d for d in fod if F[d['slot']]['sp']==sp and not d['traits']][:3]; fo=(same+[d for d in fod if d not in same])[:3]; ff=tuple(F[d['slot']] for d in fo); p=0
+                for s,q in species_odds(fa,fb,ff).items():
+                    z=fa['type'] if s==fa['sp'] else fb['type']
+                    if not ty or z==ty: p+=q*slots(fa,fb,ff,z)[i].get(k,0)
+                v=r*(p-.04*low(b)-.06*low(a)-.3*(b['slot'] in good)-.1*(isbad[a['slot']] or isbad[b['slot']]))
+                if p>0 and (top is None or v>top[0]+1e-9): top=(v,p,r,a,b,fo,ff)
+        return top
+    while len(steps)<count:
+        best=None
+        for (i,k),t in T.items():
+            c=t['cand']
+            if c is None or c and (c[3]['slot'] in busy or c[4]['slot'] in busy or any(d['slot'] in gone for d in c[5])): c=t['cand']=find(i,k,t) or ()
+            if c: w=t['want']*c[1]*c[2]/(1+t['made'])+(1000 if t['exp']<(first or {}).get(t['name'],0)-1e-9 else 0)                         # good traits that are scarce come first, but every good one gets a turn
+            if c and (best is None or w>best[0]+1e-9): best=(w,i,k)
+        if not best: break
+        _,i,k=best; t=T[i,k]; _,p,r,a,b,fo,ff=t['cand']; det=detail(a,b,ff,bad); n=len(steps)+1; t['made']+=1; t['exp']+=r*p; key_=f"{t['name']}#{t['made']}"; busy|={a['slot'],b['slot']}; gone|={d['slot'] for d in fo}
+        z=max((z for z in det['babies'] if not t['ty'] or z['type']==t['ty']),key=lambda z:z['p']); top=lambda L:str(max(range(5),key=lambda j:L[j])+1)
+        baby=dict(slot=f'baby{n}',species=z['species'],type=z['type'],skill=top(det['skill']),activity=top(det['activity']),fusion='1',traits=[dict(name=k[0],level=k[1])]); F[baby['slot']]=fact(baby); sc[baby['slot']]=R.score(baby,bad); lw[baby['slot']]=min(5,R.species(baby['species'])); isbad[baby['slot']]=False
+        t['src'].append((baby,r*p)); t['has'].add(baby['slot'])
+        for q in T.values(): q['cand']=None if q is t else q['cand']
+        for d in(a,b):                                               # a poor parent has done its job, so it can be fodder in a later step
+            if not str(d['slot']).startswith('baby') and num(d['fusion'])==1 and cheap(d): pool.append(d)
+        steps.append(dict(a=a['slot'],b=b['slot'],fodder=[d['slot'] for d in fo],no=sorted(NO.get(key_,())),key=key_,aim=dict(species=z['species'],skill=baby['skill'],activity=baby['activity'],traits=[t['name']],copy=t['name']),copy=dict(trait=t['name'],p=p,total=r*p,nth=t['made'],points=t['pts'],want=t['want'],have=len(own[i,k]),chance=t['ch'],dear=not str(a['slot']).startswith('baby') and low(a)>=GUARD),**det))
+    for t in T.values():
+        if not t['made']: stuck.append(dict(trait=t['name'],chance=t['ch'],no=len(NO.get(t['name']+'#1',())),save=t['save'],later=bool(t['cand'])))
+    return dict(steps=steps,stuck=stuck,copy=True,asked=count,average=sum(s['copy']['total'] for s in steps),made=[dict(trait=t['name'],n=t['made']) for t in sorted(T.values(),key=lambda t:-t['pts']) if t['made']],chain=False,shop=[],wanted=[],left=[],species='')

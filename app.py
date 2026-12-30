@@ -411,7 +411,7 @@ class H(BaseHTTPRequestHandler):
                     if 'items' in b: S['items']=[dict(id=str(i['id']),kind=i['kind'] if i['kind'] in('animal','item','mutagen') else 'item',name=str(i['name'])[:80],trait=str(i['trait'])[:80],count=max(0,min(999,int(i['count']))),hard=i.get('hard') if i.get('hard') in('Easy','Medium','Hard','Very hard') else '',where=str(i.get('where') or '')[:300]) for i in b['items'] if str(i['name']).strip() and str(i['trait']).strip()]
                     keep_settings(S); return self.out({'ok':1})
             if self.path in('/api/suggest','/api/plan'):
-                import fusion
+                import fusion, ranks
                 with LOCK: L=load()['deviants']; S=settings()
                 L=[d for d in L if not any(t['level']=='X' for t in d['traits'])]        # an unknown level cannot be matched
                 R=ranked(S); G={d['slot']:R.deviant(d,S['bad']) for d in L}; by={d['slot']:d for d in L}; its={i['id']:i for i in S['items']}
@@ -426,10 +426,17 @@ class H(BaseHTTPRequestHandler):
                             if t['left']: r=fusion.plan(L,S['items'],S['bad'],t['species'],tell,G,None if t['kind']=='any' else t,t['left'],no)
                         except ValueError as e: r['problem']=str(e)
                         r['project']=t['id']
+                    elif b.get('copy'):
+                        import targets
+                        goal=targets.copy_goal(L,S['items'],G,R,S['bad'])
+                        if b.get('ask'): return self.out(goal)
+                        r=fusion.copies(L,S['bad'],G,R,fusion.num(b.get('count')) or goal['n'] or 10,no,goal['first']); r['goal']=goal
                     else: r=fusion.plan(L,S['items'],S['bad'],b.get('species') or '',tell,G,no=no)
                     steps=r['steps']
                 else: r={'results':fusion.suggest(L,S['items'],b,S['bad'],grade=G)}; steps=r['results']
-                for s in steps: R.trade(s,by,its,S['bad'])
+                for s in steps:
+                    if b.get('copy'): s['baby_rank']=ranks.SCALE[R.baby(s,S['bad'])]            # a cheap baby is the point here
+                    else: R.trade(s,by,its,S['bad'])
                 return self.out(r)
         except ValueError as e: return self.out({'error':str(e)},code=400)
         except Exception: log(); return self.out({'error':'Something went wrong. The details are in errors.txt in the data folder.'},code=500)

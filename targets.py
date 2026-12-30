@@ -93,3 +93,33 @@ def progress(g,L,items,G):
         if t: a,u=count(L,items,*t,G); P.append(dict(what=F.text(tuple(t)),own=a,use=u,slot=NAMES[i]))
     s=F.aims(g)[3]; near=max(sp,key=lambda d:s(d,()),default=None)
     return dict(pieces=P,ready=sum(p['use']>0 for p in P),near=near['slot'] if near else None,near_score=s(near,()) if near else 0)
+SURE=.8                                                          # what counts as a high chance
+def copy_goal(L,items,G,R,bad):
+    """How many copying fusions to suggest: enough for a high chance at one perfect deviant that uses a copied trait. The kind whose
+    missing trait is wanted most (rating, usage, how few there are) is chosen, a higher ranked deviant counting a little more. -> {n, species, get: [[trait, copies]], first}"""
+    top=None; done={}; w={s['copy']['trait']:s['copy']['want'] for s in F.copies(L,bad,G,R,200)['steps']}; can=set(w)
+    for sp in sorted({F.base(d['species']) for d in L if F.can_parent(d) and not d.get('keep')}):
+        try: g=make(dict(species=sp,kind='best'),L,items,G)
+        except ValueError: continue
+        p,on,fo=recipe(g,items)
+        if p<=0: continue
+        n=1 if p>=SURE else math.ceil(math.log(1-SURE)/math.log(1-p)); N={}
+        for k in fo:
+            if k[0]=='fodder': N[k[1:]]=N.get(k[1:],0)+n
+        for t in on: N[tuple(t)]=N.get(tuple(t),0)+math.ceil((n+1)/2)
+        miss={F.text(k):c-h for k,c in N.items() if (h:=count(L,[],*k,G)[1])<c}
+        if not miss or not set(miss)<=can: continue                 # nothing to copy for it, or copying alone cannot do it
+        k=tuple(sorted(miss.items()))
+        if k not in done:
+            got={}; done[k]=0
+            for i,s in enumerate(F.copies(L,bad,G,R,60,None,miss)['steps'],1):
+                got[s['copy']['trait']]=got.get(s['copy']['trait'],0)+s['copy']['total']
+                if all(got.get(t,0)>=c-.05 for t,c in miss.items()): done[k]=i; break
+        r=(max(w[t] for t in miss)*(1+R.species(sp)/10),-done[k])
+        if done[k] and (top is None or r>top[0]): top=(r,dict(n=done[k],species=sp,get=[[t,c] for t,c in k],first=miss))
+    if top: return top[1]
+    n=0
+    for s in F.copies(L,bad,G,R,200)['steps']:                       # no such deviant: go on while a step is more likely than not to give a copy
+        if s['copy']['total']<.5: break
+        n+=1
+    return dict(n=n,species='',get=[],first={})
