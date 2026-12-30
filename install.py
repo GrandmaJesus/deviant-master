@@ -19,9 +19,12 @@ def webview2():
 def shortcuts(to,desktop):
     s="$w=New-Object -ComObject WScript.Shell; foreach($f in $env:DM_WHERE -split ','){$l=$w.CreateShortcut((Join-Path ([Environment]::GetFolderPath($f)) 'Deviant Master.lnk')); $l.TargetPath=Join-Path $env:DM_TO 'Deviant Master.exe'; $l.WorkingDirectory=$env:DM_TO; $l.Save()}"
     subprocess.run(['powershell','-NoProfile','-ExecutionPolicy','Bypass','-Command',s],env={**os.environ,'DM_TO':to,'DM_WHERE':'Programs,Desktop' if desktop else 'Programs'},creationflags=NOWIN,check=True,timeout=60)
+def full(p):
+    """The long form of a path: Windows can also write a folder in a short form such as RUNNER~1."""
+    b=ctypes.create_unicode_buffer(32768); return b.value if ctypes.windll.kernel32.GetLongPathNameW(p,b,32768) else p
 def install(to,desktop=True,tell=lambda p:None):
     if running(): raise RuntimeError('Deviant Master is open. Close it, then press Install again.')
-    os.makedirs(to,exist_ok=True); new,old=os.path.join(to,'_new'),os.path.join(to,'_old')
+    os.makedirs(to,exist_ok=True); to=full(os.path.abspath(to)); new,old=os.path.join(to,'_new'),os.path.join(to,'_old')
     for d in(new,old): shutil.rmtree(d,ignore_errors=True)
     with zipfile.ZipFile(os.path.join(HERE,'program.zip')) as z:                  # everything is unpacked first, so a failed update leaves the old one working
         L=z.infolist(); size=sum(i.file_size for i in L) or 1; done=0

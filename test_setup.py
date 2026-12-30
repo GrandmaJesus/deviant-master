@@ -4,13 +4,14 @@ S=os.path.join(os.path.expanduser('~'),'Deviant-Master-Setup.exe'); D=os.path.jo
 lnk=os.path.join(os.environ['APPDATA'],r'Microsoft\Windows\Start Menu\Programs\Deviant Master.lnk'); k=ctypes.WinDLL('kernel32'); k.OpenMutexW.restype=ctypes.c_void_p; u=ctypes.WinDLL('user32'); u.FindWindowW.restype=ctypes.c_void_p; bad=[]
 def check(what,ok): print('ok   ' if ok else 'WRONG',what,flush=True); ok or bad.append(what)
 def run(*a): return subprocess.run(a,timeout=300).returncode
+def same(a,b): return bool(a) and os.path.exists(a) and os.path.samefile(a,b)
 def entry():
     try:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER,K) as h: return os.path.normpath(winreg.QueryValueEx(h,'InstallLocation')[0])
     except OSError: return None
 if k.OpenMutexW(0x100000,False,'DeviantMasterRunning') or entry() or os.path.exists(lnk): sys.exit('Deviant Master is installed or open here, so this test does not run.')
 e=os.path.join(D,'Deviant Master.exe'); C=os.path.join(D,'data','catalog.json'); stale=os.path.join(D,'_internal','stale.txt')
-check('installs',run(S,'--quiet',D)==0 and os.path.exists(e)); check('is listed in Windows',entry()==os.path.normpath(D)); check('has a shortcut',os.path.exists(lnk))
+check('installs',run(S,'--quiet',D)==0 and os.path.exists(e)); check('is listed in Windows',same(entry(),D)); check('has a shortcut',os.path.exists(lnk))
 os.makedirs(os.path.dirname(C),exist_ok=True); open(C,'w').write('{"deviants":[]}'); open(stale,'w').write('x')
 p=subprocess.Popen([e]); shown=False
 for _ in range(60):
@@ -24,5 +25,5 @@ check('uninstalls',run(e,'--uninstall','--quiet')==0)
 for _ in range(40):
     time.sleep(1)
     if os.listdir(D)==['data']: break
-check('leaves only the list behind',os.listdir(D)==['data'] and os.path.exists(C)); check('is no longer listed',entry() is None and not os.path.exists(lnk))
+check('leaves only the list behind',os.listdir(D)==['data'] and os.path.exists(C)); check('is no longer listed',entry() is None); check('has no shortcut left',not os.path.exists(lnk))
 shutil.rmtree(D,ignore_errors=True); sys.exit(1 if bad else 0)
