@@ -312,6 +312,8 @@ class H(BaseHTTPRequestHandler):
             import ranks
             R=ranked(S); sp=sorted({fusion.base(n) for n in {x for x,_ in fusion.SPECIES}|{k[2:] for k in ranks.START if k[:2]=='s|'}|{d['species'] for d in c['deviants']}|{d['species'] for f in c['friends'] for d in f['deviants']}})
             c.update(scale=ranks.SCALE,changed=list(S.get('ranks',{}))+['t|'+n for n in S.get('points',{})],points={n:R.card(n) for n in names},ranks={**{'s|'+n:ranks.SCALE[R.species(n)] for n in sp},**{'t|'+n:ranks.SCALE[R.trait(n)] for n in names},**{'i|'+i['name']:ranks.SCALE[R.item(i)] for i in S['items']+[i for f in c['friends'] for i in f['items']]}})
+            import targets
+            c['hints']=targets.hints(c['deviants'],S['items'],R,{d['slot']:R.deviant(d,S['bad']) for d in c['deviants']}) if c['deviants'] else []
             for d in c['deviants']+[d for f in c['friends'] for d in f['deviants']]: d['grade']=R.deviant(d,S['bad']); d['score'],d['why']=R.score(d,S['bad'],True); d['use']=ranks.use(d)
             import prices
             c['prices']=prices.summary(all_prices(S,fr)); c['sptype']={**{fusion.base(F_['species']):F_['type'] for F_ in c['deviants'] if F_['type'] in fusion.TYPES},**{n:t for n,t in fusion.SPECIES if n not in fusion.VARIANT}}; c['variant']=fusion.VARIANT
