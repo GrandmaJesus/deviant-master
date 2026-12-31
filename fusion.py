@@ -44,6 +44,15 @@ def roll(parents,fodder,clean):
     for s in src: out[s]=out.get(s,0)+1/n
     return out
 
+SAFE=.8                                                          # a rare item is only spent when its trait is at least this likely
+def careful(a,b,fod,grade,asked=()):
+    """False when this would gamble a rare item (rank S and up, like the clock): it can only be fodder, so it is gone whatever comes out.
+    asked: traits the player asked for by name; going for those is their own choice."""
+    for f in fod:
+        if f['item'] and grade.get(f['id'],0)>=GUARD and (f['general'] or f['deviated'])[0][0] not in asked:
+            k=(f['general'] or f['deviated'])[0]; i=0 if f['general'] else 2
+            if sum(p*slots(a,b,fod,a['type'] if s==a['sp'] else b['type'])[i].get(k,0) for s,p in species_odds(a,b,fod).items())<SAFE-1e-9: return False
+    return True
 def species_odds(a,b,fod):
     if a['sp']==b['sp']: return {a['sp']:1.0}
     na=1+sum(f['sp']==a['sp'] for f in fod); nb=1+sum(f['sp']==b['sp'] for f in fod); return {a['sp']:na/(na+nb),b['sp']:nb/(na+nb)}
@@ -130,6 +139,7 @@ def suggest(deviants,items,goal,bad,limit=25,grade={}):
                 if any(idx.count(i)>len(G[i]) for i in set(idx)): continue
                 c=[]; cnt={}
                 for i in idx: c.append(G[i][cnt.get(i,0)]); cnt[i]=cnt.get(i,0)+1
+                if not careful(A,B,tuple(f for _,f in c),grade,{w[0] for w in want.values()}): continue
                 p=chance(A,B,tuple(f for _,f in c)); k=cost(c)
                 if p>top[0]+1e-9 or p>top[0]-1e-9 and k<top[1]: top=(p,k,tuple(c))
         return top
@@ -205,6 +215,7 @@ def plan(deviants,items,bad,species='',tell=lambda p:None,grade={},goal=None,nee
     NO={str(k):{str(x) for x in v} for k,v in (no or {}).items()}; off=lambda *k:set().union(*(NO.get(str(x),()) for x in k))
     bf,wo,li,score,rs,ra,ms,ma=aims(goal)
     if goal: species=goal['species']; bad=set(bad)-{t[0] for t in goal['traits'] if t}
+    asked={t[0] for t in goal['traits'] if t} if goal and goal.get('kind')=='custom' else set()
     bad=frozenset(bad); F={d['slot']:fact(d) for d in deviants}; own={d['slot']:score(d,bad) for d in deviants}; val={d['slot']:own_score(d,bad) for d in deviants}
     P=[d for d in deviants if can_parent(d) and not d.get('keep')]; tgt=[d for d in P if not species or F[d['slot']]['sp']==species]
     if species and not tgt:
@@ -249,6 +260,7 @@ def plan(deviants,items,bad,species='',tell=lambda p:None,grade={},goal=None,nee
         for m in(1,2,3):
             for ix in itertools.combinations_with_replacement(range(len(G)),m):
                 if any(ix.count(i)>G[i][1] for i in set(ix)): continue
+                if not careful(a,b,tuple(G[i][0] for i in ix),grade,asked): continue
                 v,q=ev(a,b,tuple(G[i][0] for i in ix),rt)
                 if v-.5*m>top[0]-.5*len(top[2])+1e-6: top=(v,q,tuple(G[i][0] for i in ix))      # each helper has to earn its place
         return top
@@ -290,7 +302,9 @@ def plan(deviants,items,bad,species='',tell=lambda p:None,grade={},goal=None,nee
             for no,s in enumerate(steps):
                 a,b,rt,fo,v,q=s['_']
                 if i['id'] in s['no'] or f in fo or not any(i['trait']==w for d in(a,b) if not species or d['sp']==species for z in bf(d['sp'],d['type']) for w,_ in z): continue   # already used here, or not a best trait
-                w=max((ev(a,b,c,rt) for c in ([fo+(f,)] if len(fo)<3 else [fo[:j]+fo[j+1:]+(f,) for j in range(3)])),key=lambda z:z[0]); g=w[0]-v
+                w=max((ev(a,b,c,rt) for c in ([fo+(f,)] if len(fo)<3 else [fo[:j]+fo[j+1:]+(f,) for j in range(3)]) if careful(a,b,c,grade,asked)),key=lambda z:z[0],default=None)
+                if not w: continue                               # it would be a gamble here
+                g=w[0]-v
                 if g>1: n+=1
                 g2=w[0]**2-v*abs(v)                              # a gain on a strong fusion counts for more
                 if g>1 and (top is None or g2>top[0]): top=(g2,no+1,v,w[0],q,w[1])

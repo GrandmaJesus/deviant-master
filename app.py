@@ -2,6 +2,7 @@
 import json, os, sys, threading, time, uuid, csv, io, shutil, secrets, ctypes, multiprocessing, traceback, base64, re
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse
+from version import VERSION
 HERE=os.path.dirname(os.path.abspath(__file__)); DATA=os.environ.get('DEVIANT_DATA') or os.path.join(os.path.dirname(sys.executable) if getattr(sys,'frozen',False) else HERE,'data'); SHOTS=os.path.join(DATA,'shots'); DB=os.path.join(DATA,'catalog.json')
 TOKEN=secrets.token_hex(16); LOCK=threading.RLock()
 JOB={'running':False,'pct':0,'msg':'','error':'','done':0}
@@ -66,11 +67,21 @@ def friends():
             try: r.append(json.load(open(os.path.join(FRIENDS,f),encoding='utf8')))
             except (ValueError,OSError): log()
     return r
+def trusted():
+    """Real results that ship with the program: GrandmaJesus's own and those of players GrandmaJesus trusts."""
+    import share
+    if 'list' not in TRUSTED:
+        try: L=json.load(open(os.path.join(HERE,'trusted.json'),encoding='utf8'))
+        except (FileNotFoundError,ValueError): L=[]
+        TRUSTED['list']=[{**c,'who':share.s(e.get('who'),40)} for e in L if (c:=share.entry(e))]
+    return TRUSTED['list']
+TRUSTED={}
 def all_history(S,fr):
-    """Everyone's fusions, each once, with whose they are."""
-    seen={}; me=S['name'] or 'Me'
-    for who,L,own in [(me,history(),True)]+[(f['name'],f['parts'].get('history',[]),False) for f in fr]:
-        for e in L: seen.setdefault(e['id'],{**e,'who':who,'own':own})
+    """Everyone's fusions, each once, with whose they are. counts: whether the chances use it. A friend's do only when they are trusted."""
+    seen={}; me=S['name'] or 'Me'; gone=set(S.get('forgot',[]))
+    for who,L,own,ok in [(me,history(),True,True),(None,trusted(),False,True)]+[(f['name'],f['parts'].get('history',[]),False,f['uid'] in S.get('trust',[])) for f in sorted(fr,key=lambda f:f['uid'] not in S.get('trust',[]))]:
+        for e in L:
+            if e['id'] not in gone: seen.setdefault(e['id'],{**e,'who':who or e['who'],'own':own,'counts':ok,'shipped':who is None})
     return sorted(seen.values(),key=lambda e:e['when'],reverse=True)
 def traitrows(S,c):
     import fusion
@@ -85,7 +96,7 @@ def export(b):
     import ranks as rk
     with LOCK: c=load(); S=settings(); fr=friends(); own=history()
     if not S['name']: raise ValueError('Fill in your name first, so others can see whose list it is.')
-    R=ranked(S); H=all_history(S,fr); odds=share.chances(H); safe=re.sub(r'[^\w -]','',S['name']).strip() or 'My'; day=time.strftime('%Y-%m-%d')
+    R=ranked(S); H=all_history(S,fr); odds=share.chances([e for e in H if e['counts']]); safe=re.sub(r'[^\w -]','',S['name']).strip() or 'My'; day=time.strftime('%Y-%m-%d')
     if kind=='share': data=json.dumps(share.package(S['name'],S['uid'],parts,c,S['items'],own,traitrows(S,c),odds,my_prices()),ensure_ascii=False,indent=1).encode(); f=dialog(webview.FileDialog.SAVE,save_filename=f'{safe} Deviant Master {day}.json',file_types=('Deviant Master file (*.json)',))
     else:
         people=[(S['name'],c,S['items'],traitrows(S,c))]+[(x['name'],dict(deviants=x['parts'].get('deviants',{}).get('list',[])),x['parts'].get('items',[]),x['parts'].get('traits',[])) for x in fr]; sh=[]; t=lambda d:', '.join((x['name']+' '+x['level']).strip() for x in d['traits']); num=lambda v:int(v) if str(v).isdigit() else v
@@ -101,7 +112,7 @@ def export(b):
             Q=prices.summary(all_prices(S,fr)); names=sorted({i['name'] for _,_,q,_ in people for i in q}|set(Q)); g=lambda n,k:Q[n][k] if n in Q and Q[n][k] is not None else 'N/A'; whole_=lambda v:int(v) if isinstance(v,float) and v==int(v) else str(v) if isinstance(v,float) else v
             sh.append(('Prices',[['Name','Lowest','Highest','Average','You paid on average','Price to look for','Prices noted']]+[[n,whole_(g(n,'low')),whole_(g(n,'high')),whole_(g(n,'average')),whole_(g(n,'paid')),whole_(g(n,'good')),Q[n]['n'] if n in Q else 0] for n in names]))
             sh.append(('Price notes',[['Whose','When','Name','Bought or seen','Price for one','How many']]+[[p['who'],p['when'],p['name'],p['how'].capitalize(),whole_(p['price']),p['count']] for n in Q for p in Q[n]['list']]))
-        if 'history' in parts: sh.append(('Fusion history',[['Whose','When','Parent 1','Parent 2','Fodder','Baby']]+[[e['who'],e['when'],dn(e['a']),dn(e['b']),'; '.join(map(dn,e['fodder'])),dn(e['baby'])] for e in H]))
+        if 'history' in parts: sh.append(('Fusion history',[['Whose','When','Parent 1','Parent 2','Fodder','Baby','Counted in the chances']]+[[e['who'],e['when'],dn(e['a']),dn(e['b']),'; '.join(map(dn,e['fodder'])),dn(e['baby']),'Yes' if e['counts'] else 'No'] for e in H]))
         if 'traits' in parts: sh.append(('Traits',[['Whose list','Trait','Slot','Highest level','Rank','Rating','What it does']]+[[w,x['trait'],x['slot'].capitalize(),x['levels'] or '',rk.SCALE[R.trait(x['trait'])],R.points(x['trait']),x['effect']] for w,_,_,q in people for x in q]))
         if 'chances' in parts: sh.append(('Chances',[['About','Rule','Suggested','Seen','Fusions counted','Status']]+[[o['group'],o['rule'],float(o['expected']),float(o['seen']) if o['seen'] is not None else '',o['n'],o['status']] for o in odds]))
         data=share.workbook(sh); f=dialog(webview.FileDialog.SAVE,save_filename=f'{safe} Deviant Master {day}.xlsx',file_types=('Excel (*.xlsx)',))
@@ -241,6 +252,22 @@ def simulate(b):
     a,p=one(b.get('a')),one(b.get('b'))
     return fusion.detail(a,p,[fusion.item_fact(its[f]) if isinstance(f,str) and f in its else fusion.fact(one(f)) for f in b.get('fodder',[])[:3]],S['bad'])
 
+def start_update():
+    """Downloads the update, then closes this program so the setup file can replace it."""
+    import update
+    if not getattr(sys,'frozen',False): raise ValueError('This copy runs from the code, so it cannot update itself.')
+    if JOB['running']: raise ValueError('Wait until the recording has been read, then update.')
+    if update.STATE['busy']: return {'ok':1}
+    update.STATE.update(busy=True,pct=0,error='',ready=False)
+    def work():
+        try:
+            f=update.download()
+            if JOB['running']: raise ValueError('A recording is being read. Update when it is done.')
+            update.hand_over(f); update.STATE.update(pct=100,ready=True); time.sleep(1.5)
+            import webview; webview.windows[0].destroy()
+        except ValueError as e: update.STATE.update(busy=False,ready=False,error=str(e))
+        except Exception: log(); update.STATE.update(busy=False,ready=False,error='The update could not be started. Nothing was changed.')
+    threading.Thread(target=work,daemon=True).start(); return {'ok':1}
 def share_name(v): import share; return share.s(v,40)
 def backups():
     p=os.path.join(DATA,'backups'); r=[]
@@ -312,7 +339,7 @@ class H(BaseHTTPRequestHandler):
                     if t['trait'] not in names: names.add(t['trait']); c['known'].append(t['trait'])
                 for d in x['parts'].get('deviants',{}).get('list',[]): names|={t['name'] for t in d['traits']}
             import share
-            c.update(name=S['name'],skip=S.get('skip',[]),friends=[dict(uid=x['uid'],name=x['name'],when=x['when'],total=x['parts'].get('deviants',{}).get('total',0),deviants=x['parts'].get('deviants',{}).get('list',[]),items=x['parts'].get('items',[]),has=list(x['parts'])) for x in fr],history=H,chances=share.chances(H))
+            c.update(name=S['name'],skip=S.get('skip',[]),friends=[dict(uid=x['uid'],name=x['name'],when=x['when'],total=x['parts'].get('deviants',{}).get('total',0),deviants=x['parts'].get('deviants',{}).get('list',[]),items=x['parts'].get('items',[]),has=list(x['parts']),trust=x['uid'] in S.get('trust',[]),fusions=len(x['parts'].get('history',[]))) for x in fr],history=H,chances=share.chances([e for e in H if e['counts']]),version=VERSION,mode=S.get('mode') or ('advanced' if c['deviants'] else 'simple'))
             c.update(species=[s for s,_ in fusion.SPECIES],bad=S['bad'],items=S['items'],traitslot={n:fusion.slot_of(n) for n in names},first=FIRST)
             import ranks
             R=ranked(S); sp=sorted({fusion.base(n) for n in {x for x,_ in fusion.SPECIES}|{k[2:] for k in ranks.START if k[:2]=='s|'}|{d['species'] for d in c['deviants']}|{d['species'] for f in c['friends'] for d in f['deviants']}})
@@ -331,6 +358,7 @@ class H(BaseHTTPRequestHandler):
             return self.out(c)
         if p=='/api/planning': return self.out(PLAN)
         if p=='/api/backups': return self.out(backups())
+        if p=='/api/updating': import update; return self.out(update.STATE)
         if p=='/api/status': return self.out(JOB)
         if p.startswith('/shots/'):
             f=os.path.join(SHOTS,os.path.basename(p))
@@ -373,14 +401,20 @@ class H(BaseHTTPRequestHandler):
                 with LOCK: keep_prices([p for p in my_prices() if p['id']!=b.get('id')])
                 return self.out({'ok':1})
             if self.path=='/api/forget':
-                with LOCK: keep_history([e for e in history() if e['id']!=b.get('id')])
+                with LOCK:                                       # remembered, so a copy that ships with the program does not bring it back
+                    keep_history([e for e in history() if e['id']!=b.get('id')]); S=settings(); S['forgot']=(S.get('forgot',[])+[str(b.get('id'))[:40]])[-5000:]; keep_settings(S)
                 return self.out({'ok':1})
             if self.path=='/api/share': return self.out(export(b))
             if self.path=='/api/import': return self.out(bring_in())
             if self.path=='/api/unfriend':
                 u=re.sub(r'[^0-9a-f]','',str(b.get('uid'))); p=os.path.join(FRIENDS,u+'.json')
                 if u and os.path.isfile(p): os.remove(p)
+                with LOCK:
+                    S=settings()
+                    if u in S.get('trust',[]): S['trust'].remove(u); keep_settings(S)
                 return self.out({'ok':1})
+            if self.path=='/api/update/check': import update; return self.out(update.check())
+            if self.path=='/api/update/go': return self.out(start_update())
             if self.path=='/api/decide': return self.out(decide(b))
             if self.path in('/api/remove','/api/keep'):
                 with LOCK:
@@ -416,9 +450,17 @@ class H(BaseHTTPRequestHandler):
                             try: S.setdefault('points',{})[str(k)[:100]]=max(-100,min(100,int(v)))
                             except (ValueError,TypeError,OverflowError): S.setdefault('points',{}).pop(str(k),None)
                     if 'bad' in b: S['bad']=[str(x) for x in b['bad']]
+                    if b.get('mode') in('simple','advanced'): S['mode']=b['mode']
+                    if 'trust' in b:
+                        u=re.sub(r'[^0-9a-f]','',str(b['trust'])); L=[x for x in S.get('trust',[]) if x!=u]; S['trust']=L+([u] if b.get('on') and u else [])
                     if 'skip' in b: S['skip']=[str(x)[:100] for x in b['skip'][:300]]
                     if 'items' in b: S['items']=[dict(id=str(i['id']),kind=i['kind'] if i['kind'] in('animal','item','mutagen') else 'item',name=str(i['name'])[:80],trait=str(i['trait'])[:80],count=max(0,min(999,int(i['count']))),hard=i.get('hard') if i.get('hard') in('Easy','Medium','Hard','Very hard') else '',where=str(i.get('where') or '')[:300]) for i in b['items'] if str(i['name']).strip() and str(i['trait']).strip()]
                     keep_settings(S); return self.out({'ok':1})
+            if self.path=='/api/ideas':
+                import targets
+                with LOCK: L=load()['deviants']; S=settings()
+                L=[d for d in L if not any(t['level']=='X' for t in d['traits'])]; R=ranked(S); G={d['slot']:R.deviant(d,S['bad']) for d in L}; G.update({i['id']:R.item(i) for i in S['items']})
+                return self.out({'ideas':targets.ideas(L,S['items'],S['bad'],G,R)})
             if self.path in('/api/suggest','/api/plan'):
                 import fusion, ranks
                 with LOCK: L=load()['deviants']; S=settings()
@@ -426,7 +468,7 @@ class H(BaseHTTPRequestHandler):
                 skip={str(x) for x in b['skip']} if (b.get('more') or b.get('copy')) and isinstance(b.get('skip'),list) else set()
                 for d in L:                                       # species left out of this plan count as locked: never fodder, never a parent
                     if fusion.base(d['species']) in skip and not (b.get('more') and fusion.base(d['species'])==b.get('species')): d['keep']=True
-                R=ranked(S); G={d['slot']:R.deviant(d,S['bad']) for d in L}; by={d['slot']:d for d in L}; its={i['id']:i for i in S['items']}
+                R=ranked(S); G={d['slot']:R.deviant(d,S['bad']) for d in L}; by={d['slot']:d for d in L}; its={i['id']:i for i in S['items']}; G.update({k:R.item(i) for k,i in its.items()})      # so the planners know which items are rare
                 if self.path=='/api/plan': 
                     PLAN['pct']=0; no=b.get('no') if isinstance(b.get('no'),dict) else {}; tell=lambda p:PLAN.update(pct=round(p*100)); t=None
                     if b.get('project'):
@@ -483,10 +525,15 @@ def main():
         u.FindWindowW.restype=ctypes.c_void_p; h=u.FindWindowW(None,'Deviant Master')
         if h: u.ShowWindow(ctypes.c_void_p(h),9); u.SetForegroundWindow(ctypes.c_void_p(h))
         return
-    import webview
+    import webview, update
+    threading.Thread(target=update.clean,daemon=True).start()
     s=ThreadingHTTPServer(('127.0.0.1',0),H); s.daemon_threads=True   # Windows hands out a free address, so nothing can clash
     threading.Thread(target=s.serve_forever,daemon=True).start()
-    w=webview.create_window('Deviant Master',f'http://127.0.0.1:{s.server_port}/',width=1280,height=860,min_size=(720,520))
+    a=sys.argv[1:]; go=''                                        # "Deviant Master.exe" --duplicate "Paper Doll" [--count 3] [--same] opens straight on that plan
+    if '--duplicate' in a[:-1]:
+        from urllib.parse import urlencode
+        n=a[a.index('--count')+1] if '--count' in a[:-1] else '1'; go='#'+urlencode({'duplicate':a[a.index('--duplicate')+1],'count':n,'same':int('--same' in a)})
+    w=webview.create_window('Deviant Master',f'http://127.0.0.1:{s.server_port}/{go}',width=1280,height=860,min_size=(720,520))
     w.events.closing+=lambda: not JOB['running'] or w.create_confirmation_dialog('Deviant Master','A recording is still being read. Close anyway?')
     webview.start(icon=os.path.join(HERE,'icon.ico'))
     for c in multiprocessing.active_children(): c.terminate()

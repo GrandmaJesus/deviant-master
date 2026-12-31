@@ -17,7 +17,7 @@ Deviant Master reads a recording or screenshots of your Once Human storage and t
 - **Tracks your projects.** Say which deviants you want and how many, and see everything you still need to collect.
 - **Finds anything fast.** Search and filter by species, trait, level, rating or rank, and see where it sits in your storage.
 - **Tests a fusion first.** Try any mix on the simulation page before you spend anything in the game.
-- **Keeps prices and history.** Note what items cost, save your fusion results and compare them with the expected chances.
+- **Keeps prices and history.** Note what items cost, save your fusion results and compare them with the expected chances. Real results from GrandmaJesus and trusted players come with the program, and a friend's results only count if you say you trust them.
 - **Shares with friends.** Swap lists with friends as a file, or export yours to Excel.
 
 ![A fusion plan](screenshots/fusions.png)
@@ -30,7 +30,7 @@ Deviant Master reads a recording or screenshots of your Once Human storage and t
 2. Press **Install**, then **Open Deviant Master**.
 3. Press **Read a full recording** or **Add screenshots**.
 
-It needs Windows 10 or 11 and the game in English. To update later, open the newest setup file. Your deviant list is kept. To remove it, use Installed apps in Windows settings.
+It needs Windows 10 or 11 and the game in English. To update later, open Settings, Updates and press Look for updates. Versions before 2.0 need the newest setup file once. Your deviant list is kept. To remove it, use Installed apps in Windows settings.
 
 ## Run it from the code
 

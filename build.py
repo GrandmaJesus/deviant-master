@@ -2,7 +2,7 @@
 import os, shutil, subprocess, sys
 here=os.path.dirname(os.path.abspath(__file__)); home=os.path.expanduser('~'); work=os.path.join(home,'.deviant_catalog_env','build'); out=os.path.join(home,'Deviant Master')
 a=[sys.executable,'-m','PyInstaller','--noconfirm','--windowed','--name','Deviant Master','--icon',os.path.join(here,'icon.ico'),'--distpath',os.path.join(work,'dist'),'--workpath',os.path.join(work,'work'),'--specpath',work,'--collect-data','rapidocr_onnxruntime','--log-level','WARN']
-for f in('page.html','known_traits.csv','known_species.csv','best_traits.csv','ranks.csv','variants.csv','trait_points.csv','icon.ico'): a+=['--add-data',os.path.join(here,f)+os.pathsep+'.']
+for f in('page.html','known_traits.csv','known_species.csv','best_traits.csv','ranks.csv','variants.csv','trait_points.csv','trusted.json','icon.ico'): a+=['--add-data',os.path.join(here,f)+os.pathsep+'.']
 a+=['--add-data',os.path.join(here,'templates')+os.pathsep+'templates',os.path.join(here,'app.py')]
 subprocess.run(a,check=True)
 os.makedirs(out,exist_ok=True); shutil.rmtree(os.path.join(out,'_internal'),ignore_errors=True); shutil.copytree(os.path.join(work,'dist','Deviant Master'),out,dirs_exist_ok=True); print('Built',out)

@@ -1,6 +1,6 @@
 # Deviant Master privacy policy
 
-Last updated December 29, 2026
+Last updated December 30, 2026
 
 ## Where your data is
 
@@ -24,7 +24,7 @@ Nothing is sent anywhere by itself. If you make a share file, it holds the name 
 
 ## Internet
 
-Deviant Master does not send your data over the internet. Its window uses Microsoft Edge WebView2, and it reads text with Microsoft's ONNX Runtime. Those are made by Microsoft and may send Microsoft their own usage data, depending on your Windows settings.
+Deviant Master does not send your data over the internet. It goes online only when you press Look for updates or Update now in Settings: then it asks GitHub for the newest version and downloads it from there. GitHub sees your internet address, as with any website, and none of your lists. Its window uses Microsoft Edge WebView2, and it reads text with Microsoft's ONNX Runtime. Those are made by Microsoft and may send Microsoft their own usage data, depending on your Windows settings.
 
 ## Questions
 

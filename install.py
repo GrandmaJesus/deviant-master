@@ -1,6 +1,7 @@
 """The setup file: one exe that puts Deviant Master on a PC, updates it, and never touches the list in its data folder."""
-import ctypes, os, queue, shutil, subprocess, sys, threading, winreg, zipfile
-APP='Deviant Master'; EXE=APP+'.exe'; KEY=r'Software\Microsoft\Windows\CurrentVersion\Uninstall\DeviantMaster'; VERSION='1.8'
+import ctypes, os, queue, shutil, subprocess, sys, threading, time, winreg, zipfile
+APP='Deviant Master'; EXE=APP+'.exe'; KEY=r'Software\Microsoft\Windows\CurrentVersion\Uninstall\DeviantMaster'
+from version import VERSION
 HERE=os.path.dirname(os.path.abspath(__file__)); NOWIN=0x08000000
 
 def running():
@@ -53,31 +54,38 @@ def place():
     except OSError: pass
     return os.path.join(os.path.expanduser('~'),APP)
 
-def window():
+def window(auto=''):
+    """auto: the folder to update right away, for the update button inside the program"""
     import tkinter as tk
     from tkinter import ttk
     ctypes.windll.shcore.SetProcessDpiAwareness(1); w=tk.Tk(); w.title('Deviant Master Setup'); w.iconbitmap(os.path.join(HERE,'icon.ico')); w.resizable(False,False)
-    bg,ink,dim,go='#101514','#eef4f2','#9fb0ab','#4fd1b5'; w.configure(bg=bg,padx=34,pady=26); q=queue.Queue(); to=place(); had=os.path.exists(os.path.join(to,EXE)); s=w.winfo_fpixels('1i')/96; wrap=int(440*s)
+    bg,ink,dim,go='#101514','#eef4f2','#9fb0ab','#4fd1b5'; w.configure(bg=bg,padx=34,pady=26); q=queue.Queue(); to=auto or place(); had=os.path.exists(os.path.join(to,EXE)); s=w.winfo_fpixels('1i')/96; wrap=int(440*s)
     lab=lambda t,c=ink,f=('Segoe UI',11): tk.Label(w,text=t,bg=bg,fg=c,font=f,justify='left',anchor='w',wraplength=wrap)
     lab('Deviant Master',go,('Segoe UI Semibold',22)).pack(fill='x'); msg=lab('Deviant Master is already on this PC. This updates it and keeps your deviant list.' if had else 'This puts Deviant Master on your PC. It takes less than a minute.'); msg.pack(fill='x',pady=(6,10))
-    lab('It goes in '+to,dim,('Segoe UI',10)).pack(fill='x'); desk=tk.BooleanVar(value=True); c=tk.Checkbutton(w,text='Add a desktop shortcut',variable=desk,bg=bg,fg=ink,selectcolor='#1d2624',activebackground=bg,activeforeground=ink,font=('Segoe UI',11),bd=0,highlightthickness=0); c.pack(anchor='w',pady=(10,12))
+    lab('It goes in '+to,dim,('Segoe UI',10)).pack(fill='x'); desk=tk.BooleanVar(value=not auto); c=tk.Checkbutton(w,text='Add a desktop shortcut',variable=desk,bg=bg,fg=ink,selectcolor='#1d2624',activebackground=bg,activeforeground=ink,font=('Segoe UI',11),bd=0,highlightthickness=0); c.pack(anchor='w',pady=(10,12))
     bar=ttk.Progressbar(w,length=wrap,maximum=1); bar.pack(fill='x',pady=(0,16)); b=tk.Button(w,text='Update' if had else 'Install',bg=go,fg='#06201a',activebackground='#74e0c8',font=('Segoe UI Semibold',12),relief='flat',padx=26,pady=7,cursor='hand2'); b.pack(anchor='e'); busy=[False]
     def work():
-        try: install(to,desk.get(),lambda p:q.put(('bar',p))); q.put(('done',''))
+        try:
+            for _ in range(120 if auto else 0):                       # the program is still closing
+                if not running(): break
+                time.sleep(.5)
+            install(to,desk.get(),lambda p:q.put(('bar',p))); q.put(('done',''))
         except Exception as e: q.put(('error',str(e) if isinstance(e,RuntimeError) else f'It could not be installed.\n{e}'))
     def start(): busy[0]=True; b.config(state='disabled'); c.config(state='disabled'); msg.config(text='Installing...',fg=ink); threading.Thread(target=work,daemon=True).start()
-    def launch(): os.startfile(os.path.join(to,EXE)); w.destroy()
+    def launch(): os.environ['PYINSTALLER_RESET_ENVIRONMENT']='1'; os.startfile(os.path.join(to,EXE)); w.destroy()
     def look():
         while not q.empty():
             k,v=q.get()
             if k=='bar': bar['value']=v
             else:
                 busy[0]=False; b.config(state='normal'); msg.config(text=v or 'Done. Deviant Master is ready.',fg='#ff9c8a' if v else ink)
+                if k=='done' and auto: return launch()
                 if k=='done': b.config(text='Open Deviant Master',command=launch); c.pack_forget()
                 else: c.config(state='normal')
         w.after(80,look)
     b.config(command=start); w.protocol('WM_DELETE_WINDOW',lambda: None if busy[0] else w.destroy())
     if not webview2(): msg.config(text='Your PC is missing Microsoft Edge WebView2, which Deviant Master needs to show its window. Get it free from Microsoft first: search for "WebView2 Runtime download".',fg='#ffce7a')
+    elif auto: c.pack_forget(); start()
     look(); w.update_idletasks(); w.geometry(f'+{(w.winfo_screenwidth()-w.winfo_reqwidth())//2}+{(w.winfo_screenheight()-w.winfo_reqheight())//3}'); w.mainloop()
 
 if __name__=='__main__':
@@ -85,4 +93,5 @@ if __name__=='__main__':
     if '--quiet' in a:                                                # setup.exe --quiet [folder]: no window, no desktop shortcut
         try: install(next((os.path.abspath(x) for x in a if not x.startswith('--')),place()),False)
         except Exception as e: open(os.path.join(os.environ['TEMP'],'Deviant Master setup error.txt'),'w',encoding='utf8').write(repr(e)); sys.exit(1)
+    elif '--update' in a and a[-1]!='--update': window(os.path.abspath(a[-1]))
     else: window()

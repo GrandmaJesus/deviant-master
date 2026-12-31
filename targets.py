@@ -124,6 +124,25 @@ def copy_goal(L,items,G,R,bad):
         n+=1
     return dict(n=n,species='',get=[],first={})
 
+def ideas(L,items,bad,G,R,most=3):
+    """For the Simple side: good deviants that can be made now and beat the ones owned, the most worthwhile first."""
+    import ranks
+    n={}; out=[]
+    for d in L:
+        if F.can_parent(d) and not d.get('keep'): n[F.base(d['species'])]=n.get(F.base(d['species']),0)+1
+    for sp in sorted((s for s in n if R.species(s)<ranks.X),key=lambda s:(-R.species(s),-n[s],s))[:10]:
+        try: r=F.plan(L,items,bad,sp,grade=G)
+        except ValueError: continue
+        if not r['steps']: continue
+        p=1; top=None
+        for k,s in enumerate(r['steps'],1):                        # the point in the line that is worth the most and can really be reached
+            p*=s['aim_chance']; gain=s['aim']['score']-r['have']
+            if p>=.15 and gain>=10 and (top is None or p*gain>top[0]): top=(p*gain,k,p,s['aim'])
+        if not top: continue
+        _,k,p,a=top
+        out.append((p**.5*a['score']*(1+R.species(sp)/6),dict(species=sp,rank=ranks.SCALE[R.species(sp)],steps=k,more=len(r['steps'])>k,chance=p,skill=a['skill'],activity=a['activity'],traits=a['traits'])))
+    return [i for _,i in sorted(out,key=lambda z:-z[0])[:most]]
+
 # ---------- tips above the list: good traits there are too few of ----------
 FEW=2                                                            # a tip shows at this many or fewer
 FOR={'Crack Shot':'weapon damage combat','Psychic Kid':'status damage combat','Power Rewind':'fast-recharging combat','Come As One':'strong crafting','Covert Energy':'high-power crafting',
@@ -149,6 +168,7 @@ def hints(L,items,R,G):
 def more(L,items,sp,bad,G,R,count=1,no=None,same=False):
     """A line of fusions that makes about `count` more of one species. One of them and a regular deviant of another species are the parents,
     so each fusion spends one chance of the species. It is never fodder, and neither is the other parent's species, which would lower the odds.
+    Rare items (rank S and up, like the clock) are never spent here.
     The other parent and the fodder are picked for the best baby. A baby has a chance of its own, so it can go on in a later step.
     same: both parents are the wanted species, so every baby is one too. That spends two chances for each baby."""
     import itertools, ranks
@@ -161,10 +181,11 @@ def more(L,items,sp,bad,G,R,count=1,no=None,same=False):
     other=[d for d in P if f_[d['slot']]['sp']!=sp]
     if same and len(A)<2: raise ValueError(f'You need two unlocked {sp} with a fusion chance left to fuse them with each other, and you have one. Pair it with another species instead.')
     if not other and not same: raise ValueError(f'You need an unlocked deviant of another species with a fusion chance left, to go with your {sp}. If you left some out, allow one of them.')
-    B=[d for d in other if G.get(d['slot'],0)<F.GUARD] or other; stock={i['id']:[i,F.item_fact(i),F.num(i['count'])] for i in items if F.num(i['count'])>0}
-    pool=sorted((d for d in L if F.can_fodder(d) and not F.num(d['fusion']) and not d.get('keep') and f_[d['slot']]['sp']!=sp and G.get(d['slot'],0)<F.GUARD and not any(t['name'] in bad for t in d['traits'])),key=lambda d:(G.get(d['slot'],0),R.score(d,bad)))
+    B=[d for d in other if G.get(d['slot'],0)<F.GUARD] or other; stock={i['id']:[i,F.item_fact(i),F.num(i['count'])] for i in items if F.num(i['count'])>0 and G.get(i['id'],0)<F.GUARD}
+    pool=sorted((d for d in L if F.can_fodder(d) and not F.num(d['fusion']) and not d.get('keep') and f_[d['slot']]['sp']!=sp and G.get(d['slot'],0)<F.GUARD and not any(t['name'] in bad for t in d['traits'])),key=lambda d:(sum(R.points(t['name'],t['level'] or None)>=60 for t in d['traits']),G.get(d['slot'],0),R.score(d,bad)))
     typed=lambda f:tuple(k for k,t in f['typed'] if t==ty); part=F.lru_cache(None)(lambda i,k,sl:R.part(sp,ty,i,k,bad,sl)); dorm=F.lru_cache(None)(R.dormant)
-    dear=lambda d:2+sum(R.points(t['name'],t['level'] or None)>=60 for t in d['traits'])*4                 # what a fodder deviant has to add before it is used up
+    # what a fodder deviant has to add before it is used up; a clean one of a low rank costs next to nothing, so it fills an open slot
+    dear=lambda d:2+sum(R.points(t['name'],t['level'] or None)>=60 for t in d['traits'])*4 if d['traits'] else .2+.2*G.get(d['slot'],0)
     def quality(a,b,fod):
         """Points of an average baby of the wanted species, on the 0 to 100 scale"""
         Z=F.slots(a,b,fod,ty); sl=min(1,sum(p for z in Z for k,p in z.items() if k and dorm(k[0]))); return sum(p*((1-sl)*part(i,k,False)+sl*part(i,k,True)) for i,z in enumerate(Z) for k,p in z.items() if k)*100/ranks.FULL
@@ -177,7 +198,8 @@ def more(L,items,sp,bad,G,R,count=1,no=None,same=False):
             if len(g.setdefault(k,[]))<3: g[k].append((d['slot'],f,dear(d)))
         for i,f,n in stock.values():
             if n>0 and str(i['id']) not in ban: g['item',i['id']]=[(i['id'],f,2)]*min(3,n)
-        q0=quality(a,b,()); return sorted(g.values(),key=lambda z:quality(a,b,(z[0][1],))-z[0][2]-q0,reverse=True)[:9]
+        q0=quality(a,b,()); Z=sorted(g.values(),key=lambda z:quality(a,b,(z[0][1],))-z[0][2]-q0,reverse=True); none=g.get(((),(),()))
+        return Z[:9]+([none] if none and not any(z is none for z in Z[:9]) else [])      # clean ones always get a try
     busy=set(); steps=[]; total=0; count=max(1,min(50,count))
     while total<count-.05 and len(steps)<100:
         n=len(steps)+1; ban=NO.get(f'more{n}',set()); av=[(d,r) for d,r in A if d['slot'] not in busy and str(d['slot']) not in ban and r>=.2]
