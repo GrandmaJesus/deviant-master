@@ -121,6 +121,7 @@ KNOWN,SPECIES=load_known()
 ROWS=list(csv.DictReader(open(os.path.join(HERE,'known_traits.csv'),encoding='utf-8-sig')))
 NO_NUMBER={r['trait']:r['if_no_number_and_end_seen'] for r in ROWS}
 SP={norm(s):s for s in SPECIES}; SP['gentlemanrabbit']='Gentleman Rabbit'; NICK={}; SP['employeenoh37']='Employee No. H37'
+RENAMED={'Azure Dragon':'Chefosaurus Rex'}; SP.update({norm(a):b for a,b in RENAMED.items()})   # the game shows a new name for the same deviant
 VAR={norm(r['trait']):r['trait'] for r in csv.DictReader(open(os.path.join(HERE,'known_traits.csv'),encoding='utf-8-sig')) if r['category']=='Variant'}
 
 def match_trait(text,end,who=''):
@@ -155,6 +156,7 @@ def read_trait(cs,who=''):
     if alt and alt[1].startswith(name+' – '):                     # a Prism trait only comes on a deviant named Prism
         av=alt[1].partition(' – ')[2]
         if 'Purple' not in av and who and not who.endswith(' – '+av): alt=None
+    if name==who: alt=None                                        # the deviant's own name already says it
     if score<78 or conf<.5: r['flags'].append('unknown trait'); r.update(name=text or '?',level='X' if not end else (dig or '')); return r
     if alt and score-alt[0]<4 and not(alt[1].endswith(name) or name.endswith(alt[1])) and not((end or dig) and alt[1].startswith(name+' – ')): r['flags'].append(f'could also be {alt[1]}')
     elif score<88: r['flags'].append('name unclear')
@@ -256,13 +258,14 @@ def segments(fr):
         elif 'c' in r and cur and r['t']-cur[-1]['t']<.12: pass
     return seg
 
-def linked_slots(fr,total):
+def linked_slots(fr,known):
     """Slots that show the chain. Every square in view is checked, because the popup often hides the corner of its own."""
     n={}
     for r in fr:
         if not r.get('links') or not r['slot'] or r.get('guess'): continue
-        y=r['slot'][1]; scroll,margin=D.scroll_rows(r['bar'],y,total or 336)
-        if margin<3: continue
+        y=r['slot'][1]
+        if r['t'] not in known: continue                          # between two looks the row is not certain
+        scroll=known[r['t']]+known[r['t'],'y']-y
         for c,t in r['links']:
             k=round((t-y)/D.PITCH)
             if abs(t-y-k*D.PITCH)<6: s=(int(round((y-D.GY+scroll)/D.PITCH))+k)*D.COLS+c+1; n[s]=n.get(s,0)+1
@@ -288,9 +291,7 @@ def use_variant(species_name,tr):
 
 def read_segment(s,total,shots):
     solid=[r for r in s if r['p'][3]>=195] or s[-2:]; usable=[r for r in s if r['p'][3]>=SOLID] or s[-2:]
-    y=int(np.median([r['slot'][1] for r in s])); col=s[-1]['slot'][0]
-    scroll,margin=D.scroll_rows(np.median(np.stack([r['bar'] for r in s]),0),y,total or 336)
-    row=int(round((y-D.GY+scroll)/D.PITCH)); pick=[solid[i] for i in sorted({0 if len(solid)<3 else 1,len(solid)//2,len(solid)-1})]
+    col=s[-1]['slot'][0]; pick=[solid[i] for i in sorted({0 if len(solid)<3 else 1,len(solid)//2,len(solid)-1})]
     for j in [len(solid)//2,-1,len(solid)*3//4,len(solid)//4]:           # another frame if this one was mid-fade
         name,ok,raw=species(dec(solid[j]['c']['head']))
         if ok: break
@@ -310,19 +311,34 @@ def read_segment(s,total,shots):
     if not o1 or sk not in list('12345'): fl.append('skill rating unclear')
     if not o2 or ac not in list('12345'): fl.append('activity rating unclear')
     if not o3: fl.append('fusion chances unclear')
-    if margin<3 or any('guess' in r for r in s): fl.append('storage position unclear')
+    if any('guess' in r for r in s): fl.append('storage position unclear')
     if len(solid)<4: fl.append('seen very briefly')
     tr=[t for t in tr if t['raw'].strip()]; kept=[t for t in tr if not t.get('skipped')]
     for t in kept: fl+=[f"{t['name']}: {x}" for x in t['flags']]
-    d=dict(row=row+1,col=col+1,slot=row*D.COLS+col+1,species=name,type=kind(dec(mid['c']['tag'])),skill=sk,activity=ac,fusion=fu,
+    d=dict(row=0,col=col+1,slot=0,species=name,type=kind(dec(mid['c']['tag'])),skill=sk,activity=ac,fusion=fu,
         traits=[dict(name=t['name'],level=t['level'],color=t['color'],raw=t['raw'],end_seen=t['end_seen']) for t in kept],
-        skipped=[t['raw'] for t in tr if t.get('skipped')],flags=fl,time=round(s[0]['t'],2),seen=round(s[-1]['t']-s[0]['t'],2),margin=round(margin,1))
+        skipped=[t['raw'] for t in tr if t.get('skipped')],flags=fl,time=round(s[0]['t'],2),seen=round(s[-1]['t']-s[0]['t'],2),margin=0)
     if shots:
         c=mid['c']; W=500
         def fit(im): return cv2.copyMakeBorder(im,0,2,0,max(0,W-im.shape[1]),cv2.BORDER_CONSTANT)[:, :W]
         rows=[fit(dec(c['head'])),fit(np.hstack([dec(c['skill']),dec(c['act']),dec(c['fus'])]))]+[fit(np.hstack([dec(solid[-1]['c'][f't{j}']) for j in range(i,min(i+2,n)) if f't{j}' in solid[-1]['c']])) for i in range(0,n,2) if f't{i}' in solid[-1]['c']]
-        d['shot']=f"{int(time.time()*1000)}_{d['slot']}.jpg"; cv2.imwrite(os.path.join(shots,d['shot']),np.vstack(rows),[1,85])
+        d['shot']=f"{int(time.time()*1000)}_{int(s[0]['t']*100)}.jpg"; cv2.imwrite(os.path.join(shots,d['shot']),np.vstack(rows),[1,85])
     return d
+
+def same(a,b): return (a['species'],a['skill'],a['activity'])==(b['species'],b['skill'],b['activity'])
+
+def place(looks,seg,total,saved):
+    """Row and slot of every look, from the outline, the scrollbar and the looks before and after it. -> scroll by frame time"""
+    P=[(np.median(np.stack([r['bar'] for r in s]),0),int(np.median([r['slot'][1] for r in s]))) for s in seg]
+    old={d['slot']:d for d in saved or [] if d['slot']<=(total or 336) and 'storage position unclear' not in d['flags']}; X=None
+    if old:                                                       # adding to a list: what is saved there helps to find the row
+        X=[{row:3 for row in range(56) if (o:=old.get(row*D.COLS+d['col'])) and not same(o,d)} for d in looks]
+    at={}
+    for d,s,(_,y),(scroll,sure) in zip(looks,seg,P,D.track(P,total or 336,[d['col'] for d in looks],X)):
+        row=int(round((y-D.GY+scroll)/D.PITCH)); d.update(row=row+1,slot=row*D.COLS+d['col'],margin=round(sure,1))
+        if sure<1: d['flags']=list(dict.fromkeys(d['flags']+['storage position unclear']))
+        else: at.update({r['t']:scroll for r in s}); at.update({(r['t'],'y'):y for r in s})
+    return at
 
 def merge(a,b):
     """Two looks at the same slot: keep the longer look, fill levels the other one saw."""
@@ -338,15 +354,16 @@ def merge(a,b):
                 if u['name']==t['name'] and u['level']!='X': t['level']=u['level']
     return k
 
-def read_video(path,progress=lambda p,m:None,shots=None):
+def read_video(path,progress=lambda p,m:None,shots=None,saved=None):
     t0=time.time(); fr=frames(path,progress); progress(.76,'Reading the text'); total=total_count(fr)
     seg=[s for s in segments(fill_slots(fr)) if len(s)>=3 and max(r['p'][3] for r in s)>=SOLID]; by={}; looks=[]
     for i,s in enumerate(seg):
         looks.append(read_segment(s,total,shots)); progress(.76+.24*(i+1)/len(seg),f'Reading the text ({i+1} of {len(seg)})')
+    at=place(looks,seg,total,saved)
     for i,d in enumerate(looks):
         near=[x for x in looks[max(0,i-2):i+3] if x is not d]
         if 'storage position unclear' in d['flags'] and any(abs(x['slot']-d['slot'])==1 for x in near) and all(x['slot']!=d['slot'] or x['species']==d['species'] for x in looks): d['flags'].remove('storage position unclear')
-    chain=linked_slots(fr,total)
+    chain=linked_slots(fr,at)
     for d in looks:
         if d['slot'] in chain: d['linked']=True
     for d in looks: by[d['slot']]=merge(by[d['slot']],dict(d)) if d['slot'] in by else dict(d)

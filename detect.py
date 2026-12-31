@@ -67,15 +67,56 @@ def bar_profile(f):
     s=f[VIEW_TOP:VIEW_BOT,BAR_X-10:BAR_X+12].astype(np.float32).mean(2)
     return (s[:,9:11].mean(1)-(s[:,2:5].mean(1)+s[:,16:19].mean(1))/2).astype(np.float32)
 
-def scroll_rows(profile,top_y,total):
-    """Absolute scroll in pixels, from the thumb position plus the exact grid phase of the outlined slot."""
+def thumbs(top_y,total):
+    """Every scroll that fits the height of the outlined slot, with the rows of the track the scrollbar would cover."""
     view=VIEW_BOT-VIEW_TOP; rows=-(-total//COLS); content=rows*PITCH-(PITCH-CELL)
-    if content<=view: return 0,1.0
-    L=view*view/content; maxs=content-view+PITCH; phase=(GY-top_y)%PITCH; c=np.concatenate([[0],np.cumsum(profile)]); out=[]
+    if content<=view: return [0],np.zeros((1,view),np.float32)
+    L=view*view/content; phase=(GY-top_y)%PITCH; S=[]; M=[]
     if phase>PITCH-4: phase-=PITCH
-    for s in range(phase,int(maxs)+1,PITCH):
-        a=int(round(max(0,s)*(view-L)/(content-view))); a=min(a,int(view-L)); b=int(a+L); e=int(min(40,L/2))
-        ins=(c[b]-c[a])/(b-a); up=(c[a]-c[max(0,a-e)])/max(1,a-max(0,a-e)); dn=(c[min(view,b+e)]-c[b])/max(1,min(view,b+e)-b)
-        out.append((min(ins-up if a>8 else 99,ins-dn if b<view-8 else 99),s))
-    out.sort(reverse=True); margin=out[0][0]-out[1][0] if len(out)>1 else 99
-    return max(0,out[0][1]),float(margin)
+    for s in range(phase,int(content-view+PITCH)+1,PITCH):
+        a=min(int(round(max(0,s)*(view-L)/(content-view))),int(view-L)); m=np.zeros(view,np.float32); m[a:int(a+L)]=1; S.append(s); M.append(m)
+    return S,np.array(M)
+
+STEP,STILL,BAR,CAP,KNOWN=1,3,6,40,2                              # weights of: hover order, what moved between two looks, the scrollbar itself, one odd look, the scrollbar against the known background
+def track(looks,total,cols=None,extra=None):
+    """Scroll of every look at a deviant, worked out together. looks: [(bar profile, outline top y)] in the order they were seen.
+    The storage screen is see-through, so a bright background can hide the scrollbar. The background stays put though: between two looks
+    only the scrollbar changes, so the difference tells how far was scrolled, and all looks vote on the row they started from.
+    cols: the column of every look. Most people hover one square after the other, so the next square (or the same one again) is a little more likely.
+    extra: per look, a cost for each row (from what is already known to be there). -> [(scroll, how sure)]"""
+    n=len(looks); C=[thumbs(y,total) for _,y in looks]; P=[p for p,_ in looks]; view=VIEW_BOT-VIEW_TOP; E=[]
+    if not n: return []
+    for i,((S,M),p) in enumerate(zip(C,P)):
+        e=[]
+        for m in M:
+            on=np.where(m>0)[0]
+            if not len(on): e.append(0.); continue
+            a,b=on[0],on[-1]+1; inside=p[a:b].mean()
+            e.append(min(inside-p[max(0,a-40):a].mean() if a>8 else 99,inside-p[b:b+40].mean() if b<view-8 else 99,40))
+        e=np.array(e); e=np.minimum(e.max()-e,25)/BAR
+        if extra: e=e+np.array([extra[i].get(int(round((looks[i][1]-GY+max(0,s))/PITCH)),0) for s in S])
+        E.append(e)
+    def move(i):
+        d=P[i+1]-P[i]; q=C[i+1][1][None]-C[i][1][:,None]; nn=(q*q).sum(2); dot=(q*d).sum(2)
+        k=np.clip(dot/np.maximum(nn,1),18,70); left=((d*d).sum()-2*k*dot+k*k*nn)/view; c=np.minimum((left-left.min())/STILL,CAP)
+        if cols:
+            a,b=[np.array([int(round((looks[j][1]-GY+max(0,s))/PITCH)) for s in C[j][0]])*COLS+cols[j] for j in(i,i+1)]; g=b[None]-a[:,None]; c=c+np.where((g==0)|(g==1),0,STEP)
+        return c
+    T=[move(i) for i in range(n-1)]
+    def solve(E):
+        f=[E[0]]; b=[np.zeros(len(E[-1]))]; out=[]
+        for i in range(n-1): f.append((f[-1][:,None]+T[i]).min(0)+E[i+1])
+        for i in range(n-2,-1,-1): b.append((T[i]+E[i+1][None]+b[-1][None]).min(1))
+        for x,y in zip(f,b[::-1]): c=x+y; o=np.argsort(c); out.append((int(o[0]),float(c[o[1]]-c[o[0]]) if len(o)>1 else 99.))
+        return out
+    out=solve(E); A=np.stack(P)
+    for _ in range(3):                                            # now the background is known from the looks where the scrollbar was elsewhere
+        on=np.stack([M[k] for (_,M),(k,_) in zip(C,out)])>0; off=~on; both=(on.sum(0)>2)&(off.sum(0)>2)
+        if both.mean()<.6: break                                  # too little scrolling to tell the two apart
+        back=np.nanmedian(np.where(off|~both,A,np.nan),0); bar=np.nanmedian(np.where(on|~both,A,np.nan),0); X=[]
+        for i,((S,M),p) in enumerate(zip(C,P)):
+            e=np.abs(p-np.where(M>0,bar,back))[:,both].mean(1); e=np.minimum((e-e.min())*KNOWN,CAP)
+            X.append(e+(np.array([extra[i].get(int(round((looks[i][1]-GY+max(0,s))/PITCH)),0) for s in S]) if extra else 0))
+        new=solve(X); same=[k for k,_ in new]==[k for k,_ in out]; out=new
+        if same: break
+    return [(max(0,C[i][0][k]),sure) for i,(k,sure) in enumerate(out)]

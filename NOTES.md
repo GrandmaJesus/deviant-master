@@ -1,5 +1,11 @@
 To install or update, download **Deviant-Master-Setup.exe** and run it. Close Deviant Master first. Your list is kept. From this version on you can update inside the program.
 
+- **Recordings find every place**: a bright background behind the storage screen could hide the scrollbar, so some deviants were saved in the wrong row and the program kept asking for them again. It now follows you from one deviant to the next and learns what the background looks like. If places were missing from your list, read your last full recording again, you do not need a new one.
+- **A guess never replaces a clear reading** when you add another recording.
+- **Azure Dragon** is the name the game now shows for Chefosaurus Rex. The program lists it as Chefosaurus Rex. Blackback is new.
+
+New in 2.0:
+
 - **Simple and Advanced**: new players start in Simple, which explains fusing, suggests good deviants they can make right now and walks them through each step. Advanced has every tool: projects, simulation, chances, ranks. Switch at the top right at any time. If you already have a list, you start in Advanced.
 - **Cleaner pages**: the list shows the filters you use most, with the rest under More filters, and low trait tips fit on one line you can open.
 - **Update button**: Settings, Updates looks for a new version, downloads it, installs it and opens Deviant Master again. It only goes online when you press it.

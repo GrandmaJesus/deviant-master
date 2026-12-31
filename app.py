@@ -8,8 +8,13 @@ TOKEN=secrets.token_hex(16); LOCK=threading.RLock()
 JOB={'running':False,'pct':0,'msg':'','error':'','done':0}
 EMPTY={'total':0,'deviants':[],'source':[],'note':''}
 
+RENAMED={'Azure Dragon':'Chefosaurus Rex'}                        # same as in reader.py, for lists saved before the program knew
 def load():
-    try: return json.load(open(DB,encoding='utf8'))
+    try:
+        c=json.load(open(DB,encoding='utf8'))
+        for d in c['deviants']:
+            if d['species'] in RENAMED: d['species']=RENAMED[d['species']]; d['flags']=[x for x in d.get('flags',[]) if x!='species unclear']
+        return c
     except FileNotFoundError: return json.loads(json.dumps(EMPTY))
 def store(c):
     os.makedirs(DATA,exist_ok=True); t=DB+'.tmp'; text=json.dumps(c,indent=1,ensure_ascii=False,default=lambda v:v.item() if hasattr(v,'item') else str(v))   # plain numbers from numpy ones
@@ -288,7 +293,7 @@ def scan(path,mode):
     try:
         os.makedirs(SHOTS,exist_ok=True)
         def prog(p,m): JOB.update(pct=round(p*100),msg=m)
-        reader.NICK=settings().get('names',{}); r=reader.read_video(path,prog,SHOTS)
+        reader.NICK=settings().get('names',{}); r=reader.read_video(path,prog,SHOTS,load()['deviants'] if mode=='add' else None)
         if not r['deviants']: raise ValueError('No deviant popups were found in this recording. Is the storage screen fully visible?')
         with LOCK:
             backup(); c=load(); note=''
@@ -297,7 +302,9 @@ def scan(path,mode):
                     raise ValueError(f"Storage held {c['total']} deviants in the saved list but {r['total']} in this recording, so the slots no longer line up. Use Start a new list instead.")
                 by={d['slot']:d for d in c['deviants']}
                 for d in r['deviants']:
-                    o=by.get(d['slot']); by[d['slot']]=d if not o else o if o.get('checked') else reader.merge(o,d)
+                    o=by.get(d['slot'])
+                    if o and 'storage position unclear' in d['flags'] and not reader.same(o,d): continue   # a guess never replaces what was read clearly
+                    by[d['slot']]=d if not o else o if o.get('checked') else reader.merge(o,d)
                     if o and o.get('checked') and d.get('linked') and 'linked' not in o: o['linked']=True
                 c['deviants']=[by[k] for k in sorted(by)]; c['total']=c['total'] or r['total']; c['source'].append(os.path.basename(path))
             else: lost=keep_locks(c['deviants'],r['deviants']); c={'total':r['total'],'deviants':r['deviants'],'source':[os.path.basename(path)],'note':''}
