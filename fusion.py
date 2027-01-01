@@ -12,6 +12,17 @@ for r in ROWS:
     elif k in TYPES: SLOT.setdefault(r['trait'],k)
     elif k=='Deviated': SLOT.setdefault(r['trait'],'deviated')
 SLOT.update({'Daydreaming':'Territory','Employee No. H37 – Submarine Attitude':'Territory'})     # seen from the trait icons
+# variants whose own trait fills the type slot, from the best-in-slot tabs of the guide; every other variant trait is general. Elegant Purple is
+# proven by the player's own Nutcracker: it has Growing Pains in the general slot next to it.
+OWN_TYPED={'Territory':{'Director Fox':'Vacation','Extradimensional Cat':'Heavy Ginger|Moonlit Jewels','Fetch-A-Lot Bunny':'Alice|Dark Rebel','Growshroom':'Green Touch','Nutcracker':'Silver Gentleman|Admiral|Christmas|Lights and Shadows|Diamond Duke|Elegant Purple|Ocean Blue|Sugar Guard','The Digby Boy':'Prism|Pure Gold'},
+ 'Crafting':{'Gingerbread House':'Oceanic Cottage','Snow Globe':'Sunken Treasure|Shipwreck Treasure','Space Turner':'Water Cube'},
+ 'Combat':{"Butterfly's Emissary":'Glistening Blue|Glistering Blue|Starry Night','By-the-Wind':'Lunar Oracle','Dr. Teddy':'Guardian Block','Enchanting Void':'Starfall Inversion','Festering Gel':'Lunar Oracle|Marine Star|Spring Rose','Invincible Sun':'Starfall Inversion',"Lonewolf's Whisper":'Lunar Oracle','Mini Feaster':'Starfall Inversion','Mini Wonder':'Starfall Inversion','Mr. Wish':'Penguin Hope|Mr. Wishmonmon','Mr. Wishmonmon':'Mr. Wishmonmon','Polar Jelly':'Starfall Inversion','Pyro Dino':'Lunar Oracle','Shattered Maiden':'Sailor Suit','Snowsprite':'Lunar Oracle','Voodoo Doll':'Starfall Inversion','Whalepup':"Don't Get Wet",'Zeno-Purifier':'Lunar Oracle'}}
+for _t,_d in OWN_TYPED.items():
+    for _s,_v in _d.items():
+        for _n in _v.split('|'):
+            SLOT[f'{_s} – {_n}']=_t
+            if _n not in('Lunar Oracle','Starfall Inversion'): SLOT[_n]=_t      # those two are on many species, and general on some
+SLOT.update({'Imperfect Endless Motion':'Territory','Woodland Spirit':'Territory','Water Dormancy':'Territory','Weakspot Master':'Combat','Praise the Moon':'Combat','Praise the Sun':'Combat','Starry Sky':'Combat'})
 BAD=[r['trait'] for r in ROWS if 'negative' in r['category'] and r['trait'] not in('Heartthrob','Snooze Aficionado')]
 ITEMS=[(r['effect_or_variant'].split('.')[0].replace('From ','').replace('any ','').strip(),r['trait']) for r in ROWS if r['category']=='Deviated']
 SPECIES=[(r['species'],r['type']) for r in csv.DictReader(open(os.path.join(HERE,'known_species.csv'),encoding='utf-8-sig'))]

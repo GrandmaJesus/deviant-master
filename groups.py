@@ -28,6 +28,10 @@ def meets(d,w):
     """Force use: has every wanted trait and rating. Another trait, even a bad one, does not matter."""
     f=F.fact(d); Z=(f['general'],tuple(k for k,_ in f['typed']),f['deviated'])
     return F.num(d['skill'])>=w['skill'] and F.num(d['activity'])>=w['activity'] and all(not t or any(k[0]==t[0] and (not t[1] or k[1]==t[1]) for k in z) for t,z in zip(w['traits'],Z))
+def stars(d): return F.num(d['skill'])+F.num(d['activity'])
+def cheap(d,G):
+    """What a deviant without traits costs as fodder: its rank, and within a rank a 3/3 goes before a 5/5"""
+    return .2+.2*G.get(d['slot'],0)+.019*stars(d)
 def state(g,L,bad):
     """What is owned of every member, best first. spare: what is left after the wanted number and one extra."""
     out=[]
@@ -145,16 +149,17 @@ def push(s,A,live,stock,names,spare,G,ban,n):
             else: e+=sum(p*wo(sp,ty,i,k,bad) for k,p in z.items())
         g=q*sum(sk[ms:])*sum(ac[ma:]); return r*(100*g+25*q+6*q*e+q*sum(i*(u+v) for i,(u,v) in enumerate(zip(sk,ac))))-1.5*G.get(y['slot'],0)*(b['sp']!=sp),g
     pool=[]
-    for d in live:
+    for d in sorted(live,key=lambda d:(G.get(d['slot'],0),stars(d))):
         if not F.can_fodder(d) or F.num(d['fusion']) or d.get('keep') or not free(d) or str(d['slot']) in ban: continue
         f=fact(d['slot']); good=done(d); own=f['sp']==sp
         if good and own and ready or not brings(f) and (F.unfit(f,sp,ty) or any(t['name'] in bad for t in d['traits']) or G.get(d['slot'],0)>=F.GUARD): continue
-        pool.append((d['slot'],f,(60 if good and own else 2+G.get(d['slot'],0) if d['traits'] else .2+.2*G.get(d['slot'],0)),good and own))
+        pool.append((d['slot'],f,(60 if good and own else 2+G.get(d['slot'],0) if d['traits'] else cheap(d,G)),good and own))
     for i in stock:
         if F.num(i['count'])>0 and str(i['id']) not in ban and not F.unfit(F.item_fact(i),sp,ty,{t[0] for t in T if t}): pool+=[(i['id'],F.item_fact(i),2,False)]*min(3,F.num(i['count']))
     pool.sort(key=lambda z:(z[2],-sum(F.num(by[z[0]][k]) for k in('skill','activity')) if z[3] else 0)); src=next((z[1] for z in pool if brings(z[1])),None); ideal=(src,bare,bare) if src and not ready else (bare,)*3
     if any(z[3] for z in pool): pool=[z for z in pool if not z[3]]+[min((z for z in pool if z[3]),key=lambda z:sum(F.num(by[z[0]][k]) for k in('skill','activity')))]     # the weakest of those goes first
-    pairs=sorted(((value(x,y,r,ideal)[0],i,x,y,r) for i,((x,r),y) in enumerate(itertools.product(A,B)) if x['slot']!=y['slot']),key=lambda z:(-z[0],z[1]))[:12]; win=None
+    mine=min(3,sum(z[1]['sp']==sp and F.bare(z[1]) for z in pool)); ideals=[ideal]+([({**bare,'sp':sp},)*mine+(bare,)*(3-mine)] if ready and mine else [])      # clean ones of its own species help twice
+    pairs=sorted(((max(value(x,y,r,o)[0] for o in ideals),i,x,y,r) for i,((x,r),y) in enumerate(itertools.product(A,B)) if x['slot']!=y['slot']),key=lambda z:(-z[0],z[1]))[:12]; win=None
     for _,_,x,y,r in pairs:
         H={}
         for z in pool:
@@ -194,14 +199,14 @@ def grow(s,A,live,stock,names,spare,G,ban,n):
         a,b=fact(x['slot']),fact(y['slot']); v=value(a,b,(),rating(x,y))-1.5*G.get(y['slot'],0); k=(a['general'],a['typed'],a['deviated'],x['skill'],x['activity'],b['sp']==sp,b['general'],b['typed'],b['deviated'],y['skill'],y['activity'])
         if k not in pairs or v>pairs[k][0]: pairs[k]=(v,x,y,r)
     if not pairs: return
-    pool=sorted((d for d in live if F.can_fodder(d) and not F.num(d['fusion']) and not d.get('keep') and free(d) and G.get(d['slot'],0)<F.GUARD and str(d['slot']) not in ban and not any(t['name'] in bad for t in d['traits'])),key=lambda d:(G.get(d['slot'],0),len(d['traits'])))
+    pool=sorted((d for d in live if F.can_fodder(d) and not F.num(d['fusion']) and not d.get('keep') and free(d) and G.get(d['slot'],0)<F.GUARD and str(d['slot']) not in ban and not any(t['name'] in bad for t in d['traits'])),key=lambda d:(G.get(d['slot'],0),len(d['traits']),stars(d)))
     def helpers(a,b,rt,v0):
         q={}
         for d in pool:
             f=fact(d['slot'])
             if f['sp']==b['sp']!=sp: continue                    # it would make the other baby more likely
             k=(f['sp']==sp,f['general'],tuple(x for x,t in f['typed'] if t==ty),f['deviated'],F.bare(f))
-            if len(q.setdefault(k,[]))<3: q[k].append((d['slot'],f,1+3*good(d) if d['traits'] else .2+.2*G.get(d['slot'],0)))
+            if len(q.setdefault(k,[]))<3: q[k].append((d['slot'],f,1+3*good(d) if d['traits'] else cheap(d,G)))
         for i in stock:
             if F.num(i['count'])>0 and str(i['id']) not in ban: q['item',i['id']]=[(i['id'],F.item_fact(i),2)]*min(3,F.num(i['count']))
         Z=sorted(q.values(),key=lambda z:-value(a,b,(z[0][1],),rt)+z[0][2]); none=next((z for z in Z if not z[0][1]['item'] and not(z[0][1]['general'] or z[0][1]['typed'] or z[0][1]['deviated'])),None); return Z[:7]+([none] if none and not any(z is none for z in Z[:7]) else [])

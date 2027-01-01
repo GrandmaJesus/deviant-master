@@ -1,5 +1,11 @@
 To install or update, download **Deviant-Master-Setup.exe** and run it. Close Deviant Master first. Your list is kept. From this version on you can update inside the program.
 
+- **Right slots for variant traits**: the own traits of variants like Nutcracker – Elegant Purple, Admiral and Christmas, Dr. Teddy – Guardian Block or Growshroom – Green Touch fill the type slot, not the general one. Before, the program thought that slot was empty and showed chances that were too high, like 80% instead of 50% for Silver Gentleman.
+- **Cheaper fodder first**: in projects with several deviants, a 3/3 is now used before a 5/5 of the same rank.
+- **Better pairs with Force use**: fusions that use clean fodder of the same species are no longer missed.
+
+New in 2.2:
+
 - **Inventory and vending machines**: recordings and screenshots now also read the deviants on your character and in your vending machines (the Withdraw page). Every place gets its own section, in the order you show them.
 - **Vending machines** are numbered, or named when the game shows a name. You can rename them yourself. A machine only counts as a new one when its name, item count or item list is different.
 - **Search everywhere**: the list and search cover every place, and the new Where filter shows one of them.
