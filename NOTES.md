@@ -1,5 +1,9 @@
 To install or update, download **Deviant-Master-Setup.exe** and run it. Close Deviant Master first. Your list is kept. From this version on you can update inside the program.
 
+- **Force use stops in time**: a finished deviant is only used up as fodder when the steps after it make back more than it costs. When a line fails it gets one new start, and when that fails too, the plan stops making more.
+
+New in 2.2.1:
+
 - **Right slots for variant traits**: the own traits of variants like Nutcracker – Elegant Purple, Admiral and Christmas, Dr. Teddy – Guardian Block or Growshroom – Green Touch fill the type slot, not the general one. Before, the program thought that slot was empty and showed chances that were too high, like 80% instead of 50% for Silver Gentleman.
 - **Cheaper fodder first**: in projects with several deviants, a 3/3 is now used before a 5/5 of the same rank.
 - **Better pairs with Force use**: fusions that use clean fodder of the same species are no longer missed.

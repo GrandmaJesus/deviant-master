@@ -608,7 +608,7 @@ class H(BaseHTTPRequestHandler):
                         if not q: raise ValueError('That project is no longer there.')
                         if q.get('kind')=='group':
                             import groups
-                            r=groups.plan(q,L,S['items'],S['bad'],G,tell,no)
+                            r=groups.plan(q,L,S['items'],S['bad'],G,tell,no,history())
                             for s in r['steps']:
                                 if s.get('more'): s['baby_rank']=ranks.SCALE[R.baby(s,S['bad'])]
                                 else: R.trade(s,by,its,S['bad'])

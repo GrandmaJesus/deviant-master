@@ -1,5 +1,5 @@
 """Projects for several deviants at once: how many of each, and whether quality or the amount comes first."""
-import itertools, uuid
+import datetime, itertools, uuid
 import fusion as F
 import targets as T
 MODES=('custom','best','many'); MOST=40                          # steps in one plan; it is planned again after every fusion anyway
@@ -50,7 +50,19 @@ def parts(g,L,items,G):
     if g['mode']=='many': return []
     return [{**T.make({**m,'kind':'custom'} if m['custom'] and g['mode']!='best' else dict(species=m['species'],kind='best'),L,items,G),'id':g['id'],'count':m['count'],'left':m['count']-m['good']} for m in g['members']]
 
-def plan(b,L,items,bad,G,tell=lambda p:None,no=None):
+def lost(H,s,now=None):
+    """Whether to stop using up finished ones of this member: the last try used one as fodder and failed, right after another fusion that failed.
+    So a line that breaks gets one new start, and when that fails too it is over (the player, 2027-01-01). Forgotten after a day. H: newest first"""
+    w,sp=s['goal'],s['sp']; now=now or datetime.datetime.now(); has=lambda e:meets({'type':w['type'],**e,'slot':0},w); R=[]
+    for e in H:
+        try: age=(now-datetime.datetime.strptime(e['when'],'%Y-%m-%d %H:%M')).total_seconds()
+        except ValueError: continue
+        fod=[f for f in e['fodder'] if f.get('species')]; par=[e['a'],e['b']]; mine=any(F.base(x['species'])==sp for x in par)
+        if age>86400: break
+        if mine and any(has(x) for x in par+fod): R.append((F.base(e['baby']['species'])==sp and has(e['baby']),not any(has(x) for x in par)))
+        if len(R)==2: break
+    return len(R)==2 and not R[0][0] and R[0][1] and not R[1][0]
+def plan(b,L,items,bad,G,tell=lambda p:None,no=None,hist=()):
     """Quality first: one line of fusions for each member towards its best, then fusions for the numbers that are short.
     Amount first: the numbers, then better ones of whatever there is enough of.
     With the amount first, members are never fodder or the second parent, apart from what is spare. A first parent stays in the list, so that is always fine.
@@ -85,19 +97,34 @@ def plan(b,L,items,bad,G,tell=lambda p:None,no=None):
         for s in S:
             if not s['m']['force']: continue
             sp=s['sp']; at=len(steps); n=0; A=[(d,1.0) for d in live if F.can_parent(d) and not d.get('keep') and F.base(d['species'])==sp]; short=lambda:s['want']-(s['good'] if exact(s) else len(s['own']))-made[sp]
+            # using up a finished one starts a line that has to make more than it costs, or it is taken out again and nothing more is tried
+            line=None; over=bool(exact(s)) and lost(hist,s)
+            def pays(): return line is None or made[sp]-line['made']>.05
             while len(steps)<MOST and short()>.05:
                 n+=1; key=f'{sp}*{n}'; ban=set(NO.get(key,())); A=[z for z in A if not z[0].get('keep')]; used=0
                 if exact(s): z=push(s,A,live,stock,names,spare,G,ban,len(steps)+1)
                 else: z=grow(s,A,[d for d in live if F.base(d['species'])!=sp or F.can_parent(d) or d['slot'] in spare],stock,names-{sp},spare,G,ban,len(steps)+1)
                 if not z: break
                 if exact(s): step,baby,reach,used=z
+                if used:
+                    if over:
+                        if short()>.05: stuck[sp]=f"The new start with a finished {sp} failed too, so the plan stops using them up. It may try again a day after that fusion."
+                        break
+                    if not pays(): break
+                    line=dict(made=made[sp],at=len(steps),live=list(live),keep={d['slot']:d.get('keep') for d in live},count=[i['count'] for i in stock])
+                if exact(s): pass
                 else: step,baby,reach=z; step['more']['force']=True
                 step['key']=key; steps.append(step); spend(step); made[sp]+=reach-used
                 for d,_ in A:
                     if d['slot'] in(step['a'],step['b']): d['keep']=True
                 A.append((baby,reach)); tell(min(.9,len(steps)/MOST))
+            if not pays():
+                made[sp]=line['made']; live[:]=line['live']; del steps[line['at']:]
+                for d in live: d['keep']=line['keep'][d['slot']]
+                for i,c in zip(stock,line['count']): i['count']=c
+                if short()>.05: stuck[sp]=f"More fusions for {sp} would use up a finished one and make less than one back on average, so the plan stops here."
             if exact(s) and not n: continue
-            if exact(s) and short()>.05 and len(steps)==at: stuck[sp]=f"No fusion with what you have can give a {sp} that meets your goals. You need one with a fusion chance, and something that brings the traits you want."
+            if exact(s) and short()>.05 and len(steps)==at and sp not in stuck: stuck[sp]=f"No fusion with what you have can give a {sp} that meets your goals. You need one with a fusion chance, and something that brings the traits you want."
             if len(steps)>at: sect.append(dict(kind='force',species=sp,first=at,n=len(steps)-at))
     def numbers():
         """Fusions for the members that are short, the one furthest behind first."""
@@ -172,7 +199,7 @@ def push(s,A,live,stock,names,spare,G,ban,n):
                 c=[H[i][ix[:j].count(i)] for j,i in enumerate(ix)]; fo=tuple(z[1] for z in c)
                 if sum(z[3] for z in c)>1 or not F.careful(fact(x['slot']),fact(y['slot']),fo,G,{t[0] for t in T if t}): continue
                 v,g=value(x,y,r,fo); v-=sum(0 if z[3] else z[2] for z in c)
-                if g<.5 and any(z[3] for z in c): continue           # it would cost more of them than it makes
+                if g<.6 and any(z[3] for z in c): continue           # never on a coin flip: when a better try failed, it stops instead of going on at a lower chance (the player, 2027-01-01)
                 if g>1e-6 and (win is None or v>win[0]+1e-9): win=(v,x,y,r,c,g)
     if not win: return
     _,x,y,r,c,g=win; det=F.detail(x,y,[z[1] for z in c],bad); z=next(z for z in det['babies'] if z['species']==sp); most=lambda q,m:str(max(range(5),key=lambda j:(q[j]>0 and j+1>=m,q[j]))+1); used=sum(q[3] for q in c)
