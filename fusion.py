@@ -36,10 +36,10 @@ def item_fact(i):
 
 @lru_cache(None)
 def roll(parents,fodder,clean):
-    """Chance of each trait in one slot. parents/fodder: the traits they bring; clean: fodder deviants with nothing in this slot."""
+    """Chance of each trait in one slot. parents/fodder: the traits they bring; clean: how many fodder deviants have no traits at all. They help a lone trait just as much when it comes from fodder (the player, 2027-01-01)."""
     src=parents+fodder; n=len(src)
     if not n: return {None:1.0}
-    if n==1: p=min(.8,.5+.1*clean) if parents else .5; return {src[0]:p,None:1-p}
+    if n==1: p=min(.8,.5+.1*clean); return {src[0]:p,None:1-p}
     out={}
     for s in src: out[s]=out.get(s,0)+1/n
     return out
@@ -51,17 +51,27 @@ def careful(a,b,fod,grade,asked=()):
     for f in fod:
         if f['item'] and grade.get(f['id'],0)>=GUARD and (f['general'] or f['deviated'])[0][0] not in asked:
             k=(f['general'] or f['deviated'])[0]; i=0 if f['general'] else 2
-            if sum(p*slots(a,b,fod,a['type'] if s==a['sp'] else b['type'])[i].get(k,0) for s,p in species_odds(a,b,fod).items())<SAFE-1e-9: return False
+            if sum(p*slots(a,b,fod,a['type'] if s==a['sp'] else b['type'],s)[i].get(k,0) for s,p in species_odds(a,b,fod).items())<SAFE-1e-9: return False
     return True
 def species_odds(a,b,fod):
     if a['sp']==b['sp']: return {a['sp']:1.0}
     na=1+sum(f['sp']==a['sp'] for f in fod); nb=1+sum(f['sp']==b['sp'] for f in fod); return {a['sp']:na/(na+nb),b['sp']:nb/(na+nb)}
-def slots(a,b,fod,baby):
-    """general, type and deviated rolls for a baby of this type; traits of another type drop out"""
+def bare(f): return not f['item'] and not(f['general'] or f['typed'] or f['deviated'])     # clean: no traits whatsoever, whatever slot is rolled (the player, 2027-01-01)
+VARIANTS={r['trait'] for r in ROWS if r['category']=='Variant'}-{'Infrasonic Illusion'}     # that one is on many species
+@lru_cache(None)
+def special(name):
+    """A variant's own trait, like Sweet Talk – Silver Gentleman. It only ever goes to a baby of the species that carries it (the player and the game's fusion screen, 2027-01-01)."""
+    return ' – ' in name or name in VARIANTS
+def gives(d,i,ty,sp):
+    """The traits a deviant or item can hand to a baby of this type and species in one slot. sp '-': a stand-in for whatever is needed"""
+    z=d['general'] if i==0 else tuple(k for k,t in d['typed'] if t==ty) if i==1 else d['deviated']
+    return z if d['item'] or d['sp'] in(sp,'-') else tuple(k for k in z if not special(k[0]))
+def slots(a,b,fod,ty,sp):
+    """general, type and deviated rolls for a baby of this type and species; what it cannot have drops out"""
     out=[]
-    for f in ('general','typed','deviated'):
-        g=(lambda d:d[f]) if f!='typed' else (lambda d:tuple(k for k,t in d['typed'] if t==baby))
-        out.append(roll(g(a)+g(b),tuple(x for d in fod for x in g(d)),sum(not d['item'] and not g(d) for d in fod)))
+    for i in range(3):
+        g=lambda d:gives(d,i,ty,sp)
+        out.append(roll(g(a)+g(b),tuple(x for d in fod for x in g(d)),sum(map(bare,fod))))
     return out
 
 @lru_cache(None)
@@ -101,7 +111,7 @@ def suggest(deviants,items,goal,bad,limit=25,grade={}):
             if sp and s!=sp: continue
             ty=a['type'] if s==a['sp'] else b['type']
             if wt and wt!=ty: continue
-            for i,r in enumerate(slots(a,b,fod,ty)): p*=good(tuple(r.items()),i)
+            for i,r in enumerate(slots(a,b,fod,ty,s)): p*=good(tuple(r.items()),i)
             t+=p
         return t
     def rate(x,y):
@@ -163,10 +173,10 @@ def suggest(deviants,items,goal,bad,limit=25,grade={}):
 
 def detail(x,y,fod,bad=()):
     """Every chance for one fusion."""
-    a,b=fact(x),fact(y); s,known=skill(num(x['skill']),num(y['skill'])); r=[]
+    a,b=fact(x),fact(y); s,known=skill(num(x['skill']),num(y['skill'])); r=[]; plain=species_odds(a,b,())     # was: the chance without the fodder
     for n,p in sorted(species_odds(a,b,fod).items(),key=lambda z:-z[1]):
-        ty=a['type'] if n==a['sp'] else b['type']; g=slots(a,b,fod,ty)
-        r.append(dict(species=n,type=ty,p=p,slots=[[dict(trait=text(k) if k else 'No trait',name=k[0] if k else '',level=k[1] if k else '',bad=bool(k and k[0] in bad),p=q) for k,q in sorted(z.items(),key=lambda v:-v[1])] for z in g]))
+        ty=a['type'] if n==a['sp'] else b['type']; g=slots(a,b,fod,ty,n); g0=slots(a,b,(),ty,n)
+        r.append(dict(species=n,type=ty,p=p,was=plain.get(n,0),slots=[[dict(trait=text(k) if k else 'No trait',name=k[0] if k else '',level=k[1] if k else '',bad=bool(k and k[0] in bad),fit='' if not k else 'best' if listed(n,ty,i,k) else 'never' if never(n,ty,i,k) else '',p=q,was=z0.get(k,0)) for k,q in sorted(z.items(),key=lambda v:-v[1])] for i,(z,z0) in enumerate(zip(g,g0))],best=[[text(t) for t in z] for z in best_for(n,ty)]))
     return dict(babies=r,skill=list(s[1:]),skill_known=known,activity=list(activity(num(x['activity']),num(y['activity']))[1:]))
 
 # ---------- the best plan for every fusion chance ----------
@@ -174,20 +184,40 @@ def _best():
     out={}
     for r in csv.DictReader(open(os.path.join(HERE,'best_traits.csv'),encoding='utf-8-sig')):
         f=lambda s:[(m[0],m[1]) if (m:=x.strip().rsplit(' ',1))[-1].isdigit() else (x.strip(),'') for x in s.split(' / ')]
-        out[r['deviant']]=(f(r['general']),f(r['type']),f(r['deviated']))
+        out[r['deviant']]=tuple(f(r[c]) if r[c] else [] for c in('general','type','deviated')); VBEST[r['deviant']]=set((r.get('variants') or '').split(' / '))-{''}
     return out
-BEST=_best(); PART=(25,25,20); RATE=(0,0,.1,.3,.6,1)
-def best_for(sp,ty): return BEST.get(sp) or BEST.get(f'({ty})') or BEST['(Territory)']
+VBEST={}; BEST=_best(); GOOD_={k for o in BEST.values() for z in o for k in z}|{(w,None) for o in BEST.values() for z in o for w,_ in z}     # every trait that is best on some deviant
+PART=(25,25,20); RATE=(0,0,.1,.3,.6,1)
+def best_for(sp,ty): return BEST.get(sp) or BEST.get(base(sp)) or BEST.get(f'({ty})') or BEST['(Territory)']
+GREEN={'Cheer Up'}                                               # the only green trait in the lists; all the others are yellow in the game
+def top_for(sp,ty):
+    """Best in slot, one list per slot: a yellow trait always goes before a green one, so a green one is only the best where it is all there is (the player, 2027-01-01)"""
+    return tuple([k for k in z if k[0] not in GREEN] or z for z in best_for(sp,ty))
+def own_best(sp,n):
+    """The trait of a variant that the guide calls the best choice of its species, like Daydreaming – Moonlit Jewels"""
+    return ' – ' in n and n.rpartition(' – ')[2] in VBEST.get(base(sp),())
+def never(sp,ty,i,k,strict=False):
+    """A trait from the best-in-slot lists that is not listed for this deviant (the player, 2027-01-01). A combat trait never goes on the wrong
+    combat deviant: Psychic Kid on a Lonewolf's Whisper. Any other, like Cheer Up 3, is only kept off when best in slot was asked for (strict)."""
+    if not k or own_best(sp,k[0]): return False
+    n=k[0].partition(' – ')[0]; return (strict or i==1 and ty=='Combat') and (n,None) in GOOD_ and all(n!=w for w,_ in best_for(sp,ty)[i])
+def unfit(f,sp,ty,asked=(),strict=False):
+    """Fodder that could put such a trait on a baby of this species. asked: what the player asked for by name"""
+    return any(k[0] not in asked and never(sp,ty,i,k,strict) for i in range(3) for k in gives(f,i,ty,sp))
 @lru_cache(None)
 def worth(sp,ty,i,k,bad):
     """0 to 1: how good a trait is in this slot for this deviant; -0.5 for a bad one"""
     if not k: return 0
     if k[0] in bad: return -.5
+    if own_best(sp,k[0]): return 1
+    if never(sp,ty,i,k): return -.15                             # it would fill a slot that is easier to win while it is empty
     n=k[0].partition(' – ')[0]
     for j,(w,l) in enumerate(best_for(sp,ty)[i]):
         if n==w: return max(.6,1-.12*j)*(1 if not l or k[1]==l else .5)
-    return .2
-def listed(sp,ty,i,k): return bool(k) and any(k[0].partition(' – ')[0]==w and (not l or k[1]==l) for w,l in best_for(sp,ty)[i])
+    return .45 if i==0 and k in(('Optimist','5'),('Covert Energy','5'),('Rise and Shine','5')) else .4 if (n,k[1]) in GOOD_ or (n,'') in GOOD_ else .3 if (n,None) in GOOD_ else .2      # best on others: still good when there is nothing better
+def listed(sp,ty,i,k):
+    if not k: return not best_for(sp,ty)[i]                       # nothing is listed for this slot, so empty is as good as it gets
+    return own_best(sp,k[0]) or any(k[0].partition(' – ')[0]==w and (not l or k[1]==l) for w,l in top_for(sp,ty)[i])
 def own_score(d,bad):
     """How close a deviant already is to perfect, 0 to 100."""
     f=fact(d); bad=frozenset(bad); g=(f['general'],tuple(k for k,_ in f['typed']),f['deviated'])
@@ -198,33 +228,37 @@ def aims(goal):
     -> wanted traits, trait value, trait is wanted, score of an owned one, rating values, lowest ratings that count"""
     if not goal: return best_for,worth,listed,own_score,RATE,RATE,5,5
     T=[tuple(t) if t else None for t in goal['traits']]; ms,ma=goal['skill'],goal['activity']
-    hit=lambda i,k:bool(k) and k[0] in(T[i][0],) or bool(k) and k[0].partition(' – ')[0]==T[i][0]
-    def bf(sp,ty): return tuple([t] if t else [] for t in T)
-    def li(sp,ty,i,k): return True if not T[i] else hit(i,k) and (not T[i][1] or k[1]==T[i][1])
+    bis=goal.get('kind')=='best' and not goal.get('exact'); A=top_for(goal['species'],goal.get('type')) if bis else ((),)*3      # best in slot: any trait listed for the slot will do
+    mine=lambda i,k:bis and bool(k) and bool(T[i]) and listed(goal['species'],goal.get('type'),i,k)
+    hit=lambda i,k:bool(k) and (k[0].partition(' – ')[0]==T[i][0] or k[0]==T[i][0] or any(k[0].partition(' – ')[0]==w for w,_ in A[i])) or mine(i,k)
+    def bf(sp,ty): return tuple(([t]+[tuple(k) for k in A[i] if tuple(k)!=t]) if t else [] for i,t in enumerate(T))
+    def li(sp,ty,i,k): return True if not T[i] else hit(i,k) and (k[0].partition(' – ')[0]==T[i][0] and (not T[i][1] or k[1]==T[i][1]) or k[0]==T[i][0] and (not T[i][1] or k[1]==T[i][1]) or mine(i,k))
     def wo(sp,ty,i,k,bad):
         if not T[i]: return -.5 if k and k[0] in bad else 1          # nothing asked for in this slot
-        return 0 if not k else (1 if li(sp,ty,i,k) else .5) if hit(i,k) else -.5 if k[0] in bad else 0
+        return 0 if not k else (1 if li(sp,ty,i,k) else .5) if hit(i,k) else -.5 if k[0] in bad else .6 if goal.get('kind')=='best' and any(k[0].partition(' – ')[0]==w and k[1]==l for w,l in best_for(sp,ty)[i] if w in GREEN) else 0
     rs,ra=[tuple(1 if v>=m else .6*v/m for v in range(6)) for m in(ms,ma)]
     def score(d,bad):
         f=fact(d); g=(f['general'],tuple(k for k,_ in f['typed']),f['deviated'])
         return sum(PART[i]*max([wo(f['sp'],f['type'],i,k,bad) for k in z] or [wo(f['sp'],f['type'],i,None,bad)]) for i,z in enumerate(g))+15*rs[min(5,num(d['skill']))]+15*ra[min(5,num(d['activity']))]
     return bf,wo,li,score,rs,ra,ms,ma
 
-def plan(deviants,items,bad,species='',tell=lambda p:None,grade={},goal=None,need=1,no=None):
-    """no: what the player turned down, for one fusion only: {step number: [slots and items]} in a line, {parent slot: [...]} when everything is paired up"""
+def plan(deviants,items,bad,species='',tell=lambda p:None,grade={},goal=None,need=1,no=None,hold=frozenset(),nofod=frozenset(),floor=None):
+    """floor: also tell how likely each step beats this score. hold: only ever the first parent of their own species, and nofod: never fodder (both for group projects)
+    no: what the player turned down, for one fusion only: {step number: [slots and items]} in a line, {parent slot: [...]} when everything is paired up"""
     NO={str(k):{str(x) for x in v} for k,v in (no or {}).items()}; off=lambda *k:set().union(*(NO.get(str(x),()) for x in k))
     bf,wo,li,score,rs,ra,ms,ma=aims(goal)
     if goal: species=goal['species']; bad=set(bad)-{t[0] for t in goal['traits'] if t}
     asked={t[0] for t in goal['traits'] if t} if goal and goal.get('kind')=='custom' else set()
+    wish={t[0] for t in goal['traits'] if t} if goal else set()
     bad=frozenset(bad); F={d['slot']:fact(d) for d in deviants}; own={d['slot']:score(d,bad) for d in deviants}; val={d['slot']:own_score(d,bad) for d in deviants}
-    P=[d for d in deviants if can_parent(d) and not d.get('keep')]; tgt=[d for d in P if not species or F[d['slot']]['sp']==species]
+    P=[d for d in deviants if can_parent(d) and not d.get('keep') and (d['slot'] not in hold or F[d['slot']]['sp']==species)]; tgt=[d for d in P if not species or F[d['slot']]['sp']==species]
     if species and not tgt:
         n=sum(F[d['slot']]['sp']==species for d in deviants)
         if any(can_parent(d) and F[d['slot']]['sp']==species for d in deviants): raise ValueError(f'Every {species} with a fusion chance is locked. Unlock one in your list first.')
         raise ValueError(f'Your list has {n} {species}, but none that can be a parent: they have no fusion chance left or are linked. The baby is always one of the two parents\' species, so you need one with a fusion chance first.' if n else f'There is no {species} in your list.')
     if len(P)<2: raise ValueError('You need at least two unlocked deviants with a fusion chance left.')
     # a parent stays in storage, so only fodder is used up. Good deviants, kept ones and ones with a chance left are never fodder.
-    free=sorted((d for d in deviants if can_fodder(d) and not num(d['fusion']) and not d.get('keep') and val[d['slot']]<45 and grade.get(d['slot'],0)<GUARD),key=lambda d:(grade.get(d['slot'],0),own[d['slot']])); stock={i['id']:[i,item_fact(i),num(i['count'])] for i in items if num(i['count'])>0}
+    free=sorted((d for d in deviants if can_fodder(d) and not num(d['fusion']) and not d.get('keep') and val[d['slot']]<45 and grade.get(d['slot'],0)<GUARD and d['slot'] not in nofod),key=lambda d:(grade.get(d['slot'],0),own[d['slot']])); stock={i['id']:[i,item_fact(i),num(i['count'])] for i in items if num(i['count'])>0}
     kind=lambda f:(f['sp'],f['general'],f['typed'],f['deviated'],f['item'])
     def rating(x,y):
         s=skill(num(x['skill']),num(y['skill']))[0]; a=activity(num(x['activity']),num(y['activity'])); return 15*sum(p*w for p,w in zip(s,rs))+15*sum(p*w for p,w in zip(a,ra)),sum(s[ms:])*sum(a[ma:])
@@ -236,10 +270,8 @@ def plan(deviants,items,bad,species='',tell=lambda p:None,grade={},goal=None,nee
         for s,p in species_odds(a,b,fod).items():
             if species and s!=species: continue
             ty=a['type'] if s==a['sp'] else b['type']; v=rt[0]; q=rt[1]
-            for i,f in enumerate(('general','typed','deviated')):
-                if f=='typed': pg=tuple(k for k,z in a[f]+b[f] if z==ty); fs=[tuple(k for k,z in d[f] if z==ty) for d in fod]
-                else: pg=a[f]+b[f]; fs=[d[f] for d in fod]
-                w,l=part(pg,sum(fs,()),sum(not d['item'] and not g for d,g in zip(fod,fs)),s,ty,i); v+=w; q*=l
+            for i in range(3):
+                w,l=part(gives(a,i,ty,s)+gives(b,i,ty,s),sum((gives(d,i,ty,s) for d in fod),()),sum(map(bare,fod)),s,ty,i); v+=w; q*=l
             t+=p*v; perf+=p*q
         return t,perf
     def helpers(a,b,avail,room):
@@ -248,10 +280,10 @@ def plan(deviants,items,bad,species='',tell=lambda p:None,grade={},goal=None,nee
         for f,n in avail:
             if n<1: continue
             same=f['sp'] in(a['sp'],b['sp']) and not f['item']; tr=f['general']+tuple(k for k,_ in f['typed'])+f['deviated']
-            if any(k[0] in bad for k in tr): continue
+            if any(k[0] in bad for k in tr) or species and unfit(f,species,a['type'] if a['sp']==species else b['type'],wish,bool(goal) and goal.get('kind')=='best'): continue
             v=0
             for sp,ty in {(a['sp'],a['type']),(b['sp'],b['type'])}:
-                for i,g in enumerate((f['general'],tuple(k for k,z in f['typed'] if z==ty),f['deviated'])): v=max([v]+[PART[i]*wo(sp,ty,i,k,bad) for k in g if bf(sp,ty)[i] and li(sp,ty,i,k)])
+                for i,g in enumerate(gives(f,i,ty,sp) for i in range(3)): v=max([v]+[PART[i]*wo(sp,ty,i,k,bad) for k in g if bf(sp,ty)[i] and li(sp,ty,i,k)])
             if tr and not v: continue
             c[kind(f)]=(v+(3 if same else 0)+(0 if tr else 5),f,n)
         return [(f,n) for _,f,n in sorted(c.values(),key=lambda z:-z[0])[:room]]
@@ -281,7 +313,7 @@ def plan(deviants,items,bad,species='',tell=lambda p:None,grade={},goal=None,nee
         return got
     def outcomes(x,y,fo):
         """Every baby of the wanted species this fusion can give: (chance, deviant)"""
-        a,b=F[x['slot']],F[y['slot']]; ty=a['type'] if a['sp']==species else b['type']; g=[list(z.items()) for z in slots(a,b,fo,ty)]; ps=species_odds(a,b,fo).get(species,0)
+        a,b=F[x['slot']],F[y['slot']]; ty=a['type'] if a['sp']==species else b['type']; g=[list(z.items()) for z in slots(a,b,fo,ty,species)]; ps=species_odds(a,b,fo).get(species,0)
         S=skill(num(x['skill']),num(y['skill']))[0]; A=activity(num(x['activity']),num(y['activity']))
         for (k0,p0),(k1,p1),(k2,p2) in itertools.product(*g):
             tr=[dict(name=k[0],level=k[1]) for k in(k0,k1,k2) if k]
@@ -318,7 +350,7 @@ def plan(deviants,items,bad,species='',tell=lambda p:None,grade={},goal=None,nee
             first=len(steps); baby=None; cur=0; total=1
             while len(steps)-first<6:
                 ban=off(len(steps)); ok=[d for d in live if str(d['slot']) not in ban]
-                pr=[(baby,y) for y in ok] if baby else [(x,y) for x,y in itertools.combinations(ok,2) if species in(F[x['slot']]['sp'],F[y['slot']]['sp'])]
+                pr=[(baby,y) for y in ok if y['slot'] not in hold] if baby else [(x,y) for x,y in itertools.combinations(ok,2) if species in(F[x['slot']]['sp'],F[y['slot']]['sp']) and not(x['slot'] in hold and y['slot'] in hold)]
                 av=count(ban); rk=[]; qk={}
                 for n,(x,y) in enumerate(pr):
                     a,b=F[x['slot']],F[y['slot']]; k=(kind(a),kind(b))
@@ -331,10 +363,10 @@ def plan(deviants,items,bad,species='',tell=lambda p:None,grade={},goal=None,nee
                 if not top or top[0]<(1.5 if len(steps)>first else 1e-9): break
                 gain,x,y,fo,O,v,q=top; aim=max(O,key=lambda z:z[0]*max(0,z[1]-cur)); sure=sum(p for p,o,_ in O if o>=aim[1]-1e-9); got=take(fo,ban); det=detail(x,y,fo,bad)
                 missing(det,next(z for z in det['babies'] if z['species']==species)); total*=sure; n=len(steps)+1; baby={**aim[2],'slot':f'baby{n}'}; by[baby['slot']]=baby; F[baby['slot']]=fact(baby); own[baby['slot']]=cur=aim[1]; val[baby['slot']]=own_score(baby,bad)
-                steps.append(dict(a=x['slot'],b=y['slot'],fodder=got,no=sorted(ban),_=(F[x['slot']],F[y['slot']],rating(x,y),fo,v,q),score=v,perfect=q,aim=dict(species=species,skill=baby['skill'],activity=baby['activity'],traits=[text(key(t)) for t in baby['traits']],score=cur),aim_chance=sure,best=[[text(t) for t in z] for z in bf(species,baby['type'])],**det))
+                steps.append(dict(a=x['slot'],b=y['slot'],fodder=got,no=sorted(ban),_=(F[x['slot']],F[y['slot']],rating(x,y),fo,v,q),score=v,perfect=q,aim=dict(species=species,skill=baby['skill'],activity=baby['activity'],traits=[text(key(t)) for t in baby['traits']],score=cur),aim_chance=sure,**({} if floor is None else dict(beats=sum(p for p,o,_ in O if o>floor+1))),best=[[text(t) for t in z] for z in bf(species,baby['type'])],**det))
                 for d in(x,y):                                       # both parents stay, now without a chance, so a weak one can be fodder later
                     if d in live: live.remove(d)
-                    if not str(d['slot']).startswith('baby') and val[d['slot']]<45 and not d.get('keep') and grade.get(d['slot'],0)<GUARD: free.append(d)
+                    if not str(d['slot']).startswith('baby') and val[d['slot']]<45 and not d.get('keep') and grade.get(d['slot'],0)<GUARD and d['slot'] not in nofod: free.append(d)
                 tell(min(.99,max(len(steps)/6 if need<=1 else 0,(sum(l['total'] for l in lines)+.01)/need)))
                 if cur>=99: break
             if len(steps)==first: break
@@ -410,7 +442,7 @@ def copies(deviants,bad,grade,R,count=10,no=None,first=None):
                 fa,fb=F[a['slot']],F[b['slot']]; sp=F[min((a,b),key=rank)['slot']]['sp']; same=[d for d in fod if F[d['slot']]['sp']==sp and not d['traits']][:3]; fo=(same+[d for d in fod if d not in same])[:3]; ff=tuple(F[d['slot']] for d in fo); p=0
                 for s,q in species_odds(fa,fb,ff).items():
                     z=fa['type'] if s==fa['sp'] else fb['type']
-                    if not ty or z==ty: p+=q*slots(fa,fb,ff,z)[i].get(k,0)
+                    if not ty or z==ty: p+=q*slots(fa,fb,ff,z,s)[i].get(k,0)
                 v=r*(p-.04*low(b)-.06*low(a)-.3*(b['slot'] in good)-.1*(isbad[a['slot']] or isbad[b['slot']]))
                 if p>0 and (top is None or v>top[0]+1e-9): top=(v,p,r,a,b,fo,ff)
         return top
@@ -423,13 +455,15 @@ def copies(deviants,bad,grade,R,count=10,no=None,first=None):
             if c and (best is None or w>best[0]+1e-9): best=(w,i,k)
         if not best: break
         _,i,k=best; t=T[i,k]; _,p,r,a,b,fo,ff=t['cand']; det=detail(a,b,ff,bad); n=len(steps)+1; t['made']+=1; t['exp']+=r*p; key_=f"{t['name']}#{t['made']}"; busy|={a['slot'],b['slot']}; gone|={d['slot'] for d in fo}
-        z=max((z for z in det['babies'] if not t['ty'] or z['type']==t['ty']),key=lambda z:z['p']); top=lambda L:str(max(range(5),key=lambda j:L[j])+1)
+        z=max((z for z in det['babies'] if (not t['ty'] or z['type']==t['ty']) and any((q['name'],q['level'])==tuple(k) for q in z['slots'][i])),key=lambda z:z['p']); top=lambda L:str(max(range(5),key=lambda j:L[j])+1)
         baby=dict(slot=f'baby{n}',species=z['species'],type=z['type'],skill=top(det['skill']),activity=top(det['activity']),fusion='1',traits=[dict(name=k[0],level=k[1])]); F[baby['slot']]=fact(baby); sc[baby['slot']]=R.score(baby,bad); lw[baby['slot']]=min(5,R.species(baby['species'])); isbad[baby['slot']]=False
         t['src'].append((baby,r*p)); t['has'].add(baby['slot'])
         for q in T.values(): q['cand']=None if q is t else q['cand']
         for d in(a,b):                                               # a poor parent has done its job, so it can be fodder in a later step
             if not str(d['slot']).startswith('baby') and num(d['fusion'])==1 and cheap(d): pool.append(d)
         steps.append(dict(a=a['slot'],b=b['slot'],fodder=[d['slot'] for d in fo],no=sorted(NO.get(key_,())),key=key_,aim=dict(species=z['species'],skill=baby['skill'],activity=baby['activity'],traits=[t['name']],copy=t['name']),copy=dict(trait=t['name'],p=p,total=r*p,nth=t['made'],points=t['pts'],want=t['want'],have=len(own[i,k]),chance=t['ch'],dear=not str(a['slot']).startswith('baby') and low(a)>=GUARD),**det))
+    for s in steps:                                              # copying is about the trait, so any deviant may carry it (the player, 2027-01-01)
+        for o in(o for b in s['babies'] for z in b['slots'] for o in z): o['fit']='' if o['fit']=='never' else o['fit']
     for t in T.values():
         if not t['made']: stuck.append(dict(trait=t['name'],chance=t['ch'],no=len(NO.get(t['name']+'#1',())),save=t['save'],later=bool(t['cand'])))
     return dict(steps=steps,stuck=stuck,copy=True,asked=count,average=sum(s['copy']['total'] for s in steps),made=[dict(trait=t['name'],n=t['made']) for t in sorted(T.values(),key=lambda t:-t['pts']) if t['made']],chain=False,shop=[],wanted=[],left=[],species='')

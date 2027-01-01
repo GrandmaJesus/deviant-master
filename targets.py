@@ -16,7 +16,8 @@ def make(b,L,items,G):
     if not ty: raise ValueError('Choose a deviant first.')
     if b.get('kind')=='best':
         tr=[]
-        for o in F.best_for(sp,ty):
+        for o in F.top_for(sp,ty):
+            if not o: tr.append(None); continue
             n=[count(L,items,x,l,G) for x,l in o]; k=max(range(len(o)),key=lambda i:(n[i][1],n[i][0],-i)); tr.append(tuple(o[k]))
         return dict(kind='best',species=sp,type=ty,skill=5,activity=5,traits=tr)
     tr=[]
@@ -42,7 +43,7 @@ def recipe(g,items):
         for m in range(4):
             for fo in itertools.combinations_with_replacement(opts,m):
                 p=rate
-                for i,z in enumerate(F.slots(par(pa[0]),par(pa[1]),tuple(f for _,f in fo),ty)):
+                for i,z in enumerate(F.slots(par(pa[0]),par(pa[1]),tuple(f for _,f in fo),ty,g['species'])):
                     if T[i]: p*=sum(q for k,q in z.items() if k==T[i])
                 if p>top[0]+1e-9: top=(p,m,pa,tuple(k for k,_ in fo))
     return top[0],[T[i] for i in top[2] if i is not None],list(top[3])
@@ -93,6 +94,33 @@ def progress(g,L,items,G):
         if t: a,u=count(L,items,*t,G); P.append(dict(what=F.text(tuple(t)),own=a,use=u,slot=NAMES[i]))
     s=F.aims(g)[3]; near=max(sp,key=lambda d:s(d,()),default=None)
     return dict(pieces=P,ready=sum(p['use']>0 for p in P),near=near['slot'] if near else None,near_score=s(near,()) if near else 0)
+def bis_plan(g,L,items,bad,G,tell=lambda p:None,need=1,no=None):
+    """A line towards best in slot. Any trait listed for a slot will do; when that line stops short, going for one trait per slot sometimes gets there."""
+    r=F.plan(L,items,bad,g['species'],tell,G,g,need,no)
+    if r['lines'] and not r['lines'][0]['full'] and not lacking(g,L,items,G):
+        q=F.plan(L,items,bad,g['species'],tell,G,{**g,'exact':True},need,no)
+        if q['lines'] and q['lines'][0]['score']>r['lines'][0]['score']+.01: return q
+    return r
+def lacking(g,L,items,G,r=None):
+    """What keeps a best in slot deviant from being made now. -> [[what, why, where it comes from]]"""
+    sp,ty=g['species'],g['type']; par=[d for d in L if F.can_parent(d) and not d.get('keep')]; mine=[d for d in par if F.base(d['species'])==sp]; out=[]; src={t:n for n,t in F.ITEMS}
+    if not mine: out.append([f'{sp} with a fusion chance','','']) 
+    if len(par)<2: out.append(['Two deviants with a fusion chance',f'you have {len(par)}',''])
+    for k in('skill','activity'):
+        if not any(F.num(d[k])>=5 for d in par): out.append([f'A parent with {k} 5',f'the highest with a fusion chance is {max([F.num(d[k]) for d in par] or [0])}',''])
+    for i,o in enumerate(F.top_for(sp,ty)):
+        if not o: continue
+        n=[count(L,items,w,l,G) for w,l in o]; own=[d for d in L if F.base(d['species'])==sp and any(F.own_best(sp,t['name']) and ('general',ty,'deviated')[i]==(F.slot_of(t['name']) or 'general') for t in d['traits'])]
+        if any(u for _,u in n) or any(usable(d,G) for d in own): continue
+        have=sum(a for a,_ in n); out.append([f"{('General',ty,'Deviated')[i]} trait: "+' or '.join(F.text(k) for k in o),f'you have {have}, but none that can be used (locked, or too good to use up)' if have else '',', '.join(dict.fromkeys(src[w] for w,_ in o if w in src))])
+    if out or not r or not r['steps'] or r['lines'][0]['full']: return out
+    a=r['steps'][r['lines'][0]['n']-1]['aim']                     # there is some of everything, but not enough of it: say what the plan ends without
+    for k in('skill','activity'):
+        if F.num(a[k])<5: out.append([f'Another parent with {k} 5 and a fusion chance',f'this plan only reaches {k} {a[k]}',''])
+    key=lambda t:(t.rsplit(' ',1)[0],t[-1]) if t[-1:].isdigit() else (t,'')
+    for i,o in enumerate(F.top_for(sp,ty)):
+        if o and not any(F.listed(sp,ty,i,key(t)) for t in a['traits']): out.append([f"More with a {('general',ty.lower(),'deviated')[i]} trait: "+' or '.join(F.text(k) for k in o),'what you have cannot be added to this line',', '.join(dict.fromkeys(src[w] for w,_ in o if w in src))])
+    return out
 SURE=.8                                                          # what counts as a high chance
 def copy_goal(L,items,G,R,bad):
     """How many copying fusions to suggest: enough for a high chance at one perfect deviant that uses a copied trait. The kind whose
@@ -188,17 +216,17 @@ def more(L,items,sp,bad,G,R,count=1,no=None,same=False):
     dear=lambda d:2+sum(R.points(t['name'],t['level'] or None)>=60 for t in d['traits'])*4 if d['traits'] else .2+.2*G.get(d['slot'],0)
     def quality(a,b,fod):
         """Points of an average baby of the wanted species, on the 0 to 100 scale"""
-        Z=F.slots(a,b,fod,ty); sl=min(1,sum(p for z in Z for k,p in z.items() if k and dorm(k[0]))); return sum(p*((1-sl)*part(i,k,False)+sl*part(i,k,True)) for i,z in enumerate(Z) for k,p in z.items() if k)*100/ranks.FULL
+        Z=F.slots(a,b,fod,ty,sp); sl=min(1,sum(p for z in Z for k,p in z.items() if k and dorm(k[0]))); return sum(p*((1-sl)*part(i,k,False)+sl*part(i,k,True)) for i,z in enumerate(Z) for k,p in z.items() if k)*100/ranks.FULL
     def rating(x,y): return sum(p*ranks.RATING[i] for r in(F.skill(F.num(x['skill']),F.num(y['skill']))[0],F.activity(F.num(x['activity']),F.num(y['activity']))) for i,p in enumerate(r))*100/ranks.FULL
     def helpers(a,b,ban):
         g={}
         for d in pool:
-            f=f_[d['slot']]; k=(f['general'],typed(f),f['deviated'])
-            if d['slot'] in busy or str(d['slot']) in ban or f['sp']==b['sp']: continue
+            f=f_[d['slot']]; k=(f['general'],typed(f),f['deviated'],F.bare(f))
+            if d['slot'] in busy or str(d['slot']) in ban or f['sp']==b['sp'] or F.unfit(f,sp,ty): continue
             if len(g.setdefault(k,[]))<3: g[k].append((d['slot'],f,dear(d)))
         for i,f,n in stock.values():
-            if n>0 and str(i['id']) not in ban: g['item',i['id']]=[(i['id'],f,2)]*min(3,n)
-        q0=quality(a,b,()); Z=sorted(g.values(),key=lambda z:quality(a,b,(z[0][1],))-z[0][2]-q0,reverse=True); none=g.get(((),(),()))
+            if n>0 and str(i['id']) not in ban and not F.unfit(f,sp,ty): g['item',i['id']]=[(i['id'],f,2)]*min(3,n)
+        q0=quality(a,b,()); Z=sorted(g.values(),key=lambda z:quality(a,b,(z[0][1],))-z[0][2]-q0,reverse=True); none=g.get(((),(),(),True))
         return Z[:9]+([none] if none and not any(z is none for z in Z[:9]) else [])      # clean ones always get a try
     busy=set(); steps=[]; total=0; count=max(1,min(50,count))
     while total<count-.05 and len(steps)<100:

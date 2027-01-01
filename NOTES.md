@@ -1,5 +1,20 @@
 To install or update, download **Deviant-Master-Setup.exe** and run it. Close Deviant Master first. Your list is kept. From this version on you can update inside the program.
 
+- **Inventory and vending machines**: recordings and screenshots now also read the deviants on your character and in your vending machines (the Withdraw page). Every place gets its own section, in the order you show them.
+- **Vending machines** are numbered, or named when the game shows a name. You can rename them yourself. A machine only counts as a new one when its name, item count or item list is different.
+- **Search everywhere**: the list and search cover every place, and the new Where filter shows one of them.
+- **New trait**: No Such Thing As a Small Cup (max storage capacity -10%) is now known and counts as a bad trait. Deviants saved with its name cut off are corrected by themselves.
+- **Nutcracker versions**: Displaced Fairy Tale is no longer marked as unclear, and its trait has its right name, Twisted Fairy Tale. The same goes for Dappled Light, Normal and Diamond Count.
+- **Projects with several deviants**: pick as many deviants as you like with an amount for each. My own goals goes for the traits and levels you set, Max / BIS makes the best of each first, and Quantity gets to your amounts first and never uses up what you picked, apart from extras.
+- **Better odds for traits from fodder**: clean fodder now raises the chance of a trait that only comes from fodder too, 10% for each clean one. Clean means no traits at all.
+- **Fusion pod**: the Simple view now shows every step the way the fusion screen in the game is laid out: the two parents, the fusion materials, what you can get and how the materials change each chance.
+- **Traits that belong to one deviant**: the own trait of a variant, like Polar Jelly – Radiant Variant, is now only ever given to a baby of that same deviant. Before, the program also gave it a chance on others.
+- **Best traits for every deviant**: every combat deviant now has its own best traits from the guide, like Crack Shot for Lonewolf's Whisper and Psychic Kid for Grumpy Bulb, and so do the territory deviants that had none yet. Psychic Kid and Crack Shot no longer count on a deviant that does not want them, and are kept out of its fodder. **Copy good traits** may still put them on any deviant, since that is only to have more of the trait. Other good traits, like Cheer Up 3, stay a second choice for when you have nothing better. Where a slot lists several, a yellow trait goes before a green one: Optimist 5 before Cheer Up 3. **Best in slot**, now in the Simple view too, goes only for the listed traits and tells you what you still need. Every step shows the best traits of what you can get.
+- **Force use**: a checkmark for each deviant in a project with several deviants. That one is made first, and the ones you own may be parents and fodder for it. If you set goals for it, only the ones that meet them count.
+- **Overwrite one place only**: under Settings, Reading and backups you can replace just your inventory, storage or one vending machine with a new recording. A full recording now only replaces the places it shows.
+
+New in 2.1:
+
 - **Recordings find every place**: a bright background behind the storage screen could hide the scrollbar, so some deviants were saved in the wrong row and the program kept asking for them again. It now follows you from one deviant to the next and learns what the background looks like. If places were missing from your list, read your last full recording again, you do not need a new one.
 - **A guess never replaces a clear reading** when you add another recording.
 - **Azure Dragon** is the name the game now shows for Chefosaurus Rex. The program lists it as Chefosaurus Rex. Blackback is new.

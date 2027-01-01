@@ -1,20 +1,57 @@
-deviant,general,type,deviated
-Logging Beaver,Optimist 5 / Cheer Up 3,Voluntary Overtime / Devoted Laborer / Workaholic,Moonlight Assault / Brute Force Rules
-Gentleman Rabbit,Optimist 5 / Cheer Up 3,Voluntary Overtime / Devoted Laborer,Moonlight Assault / Brute Force Rules
-Employee No. H37,Optimist 5 / Cheer Up 3,Panovision / Voluntary Overtime / Devoted Laborer / Toxicologist,Moonlight Assault / Brute Force Rules
-H37,Optimist 5 / Cheer Up 3,Panovision / Voluntary Overtime / Devoted Laborer / Toxicologist,Moonlight Assault / Brute Force Rules
-Paper Doll,Optimist 5 / Cheer Up 3,Voluntary Overtime / Devoted Laborer / Workaholic / Dream Wild / Anti-Burnout,Moonlight Assault / Brute Force Rules
-The Digby Boy,Optimist 5 / Cheer Up 3,Voluntary Overtime / Gilded Oracle,Moonlight Assault / Brute Force Rules
-Hydronaut Fish,Optimist 5 / Cheer Up 3,Anti-Burnout / Dream Wild / Devoted Laborer / Voluntary Overtime,Nightmare Waters / Moonlight Assault
-Tar Pudding,Optimist 5 / Cheer Up 3,Voluntary Overtime / Devoted Laborer / Workaholic / Dream Wild / Anti-Burnout,Moonlight Assault / Brute Force Rules
-Fetch-A-Lot Bunny,Optimist 5 / Cheer Up 3,Devoted Laborer / Voluntary Overtime / Wild Wood Spirit,Moonlight Assault / Brute Force Rules
-Growshroom,Optimist 5 / Cheer Up 3,Devoted Laborer / Voluntary Overtime / Anti-Burnout / Dream Wild,Herbivore / Moonlight Assault
-Director Fox,Optimist 5 / Cheer Up 3,A World of Charm / Sweet Talk / Anti-Burnout / Dream Wild / Devoted Laborer,Moonlight Assault
-Chefosaurus Rex,Cheer Up 3,A World of Charm / Sweet Talk / Anti-Burnout / Devoted Laborer,Moonlight Assault
-Electric Eel,Optimist 5 / Cheer Up 3,Devoted Laborer / Voluntary Overtime / Workaholic,Moonlight Assault
-Rebecca,Optimist 5 / Cheer Up 3,A World of Charm / Sweet Talk / Devoted Laborer,Precision Moment / Moonlight Assault
-Extradimensional Cat,Optimist 5 / Cheer Up 3,A World of Charm / Sweet Talk / Dream Wild / Anti-Burnout,Moonlight Assault / Precision Moment
-Nutcracker,Optimist 5,A World of Charm / Sweet Talk,Precision Moment / Moonlight Assault
-(Territory),Optimist 5 / Cheer Up 3,Voluntary Overtime / Devoted Laborer,Moonlight Assault / Brute Force Rules
-(Crafting),Optimist 5 / Covert Energy 5,Come As One,Brute Force Rules
-(Combat),Power Rewind 2,Psychic Kid / Crack Shot,Moonlight Assault
+deviant,general,type,deviated,variants
+Logging Beaver,Optimist 5 / Cheer Up 3,Voluntary Overtime / Devoted Laborer / Workaholic,Moonlight Assault / Brute Force Rules,Christmas Spirit
+Gentleman Rabbit,Optimist 5 / Cheer Up 3,Voluntary Overtime / Devoted Laborer,Moonlight Assault / Brute Force Rules,
+Employee No. H37,Optimist 5 / Cheer Up 3,Panovision / Voluntary Overtime / Devoted Laborer / Toxicologist,Moonlight Assault / Brute Force Rules,
+H37,Optimist 5 / Cheer Up 3,Panovision / Voluntary Overtime / Devoted Laborer / Toxicologist,Moonlight Assault / Brute Force Rules,
+Paper Doll,Optimist 5 / Cheer Up 3,Voluntary Overtime / Devoted Laborer / Workaholic / Dream Wild / Anti-Burnout,Moonlight Assault / Brute Force Rules,
+The Digby Boy,Optimist 5 / Cheer Up 3,Voluntary Overtime / Gilded Oracle,Moonlight Assault / Brute Force Rules,Gravity Abyss
+Hydronaut Fish,Optimist 5 / Cheer Up 3,Anti-Burnout / Dream Wild / Devoted Laborer / Voluntary Overtime,Nightmare Waters / Moonlight Assault,Evergreen
+Tar Pudding,Optimist 5 / Cheer Up 3,Voluntary Overtime / Devoted Laborer / Workaholic / Dream Wild / Anti-Burnout,Moonlight Assault / Brute Force Rules,Radiance
+Fetch-A-Lot Bunny,Optimist 5 / Cheer Up 3,Devoted Laborer / Voluntary Overtime / Wild Wood Spirit,Moonlight Assault / Brute Force Rules,Dark Rebel
+Growshroom,Optimist 5 / Cheer Up 3,Devoted Laborer / Voluntary Overtime / Anti-Burnout / Dream Wild,Herbivore / Brute Force Rules / Moonlight Assault,Aberrant Progeny / Extra Large / Green Touch
+Director Fox,Optimist 5 / Cheer Up 3,A World of Charm / Sweet Talk / Anti-Burnout / Dream Wild / Devoted Laborer,Moonlight Assault,Vacation
+Chefosaurus Rex,Cheer Up 3,A World of Charm / Sweet Talk / Anti-Burnout / Devoted Laborer,Moonlight Assault,
+Electric Eel,Optimist 5 / Cheer Up 3,Devoted Laborer / Voluntary Overtime / Workaholic,Moonlight Assault,Infrasonic Illusion / Lunar Oracle
+Rebecca,Optimist 5 / Cheer Up 3,A World of Charm / Sweet Talk / Devoted Laborer,Precision Moment / Moonlight Assault,Aberrant Progeny
+Extradimensional Cat,Optimist 5 / Cheer Up 3,A World of Charm / Sweet Talk / Dream Wild / Anti-Burnout,Moonlight Assault / Precision Moment,Moonlit Jewels
+Nutcracker,Optimist 5,A World of Charm / Sweet Talk,Precision Moment / Moonlight Assault,Silver Gentleman / Golden Era / Infrasonic Illusion
+Behemoth,Power Rewind 2,Psychic Kid,Moonlight Assault,
+Grumpy Bulb,Power Rewind 2,Psychic Kid,Moonlight Assault,
+Invincible Sun,Power Rewind 2,Psychic Kid,Moonlight Assault,Starfall Inversion
+Mini Feaster,Power Rewind 2,Psychic Kid,Moonlight Assault,Starfall Inversion
+Polar Jelly,Power Rewind 2,Psychic Kid,Moonlight Assault,Starfall Inversion
+Pyro Dino,Power Rewind 2,Psychic Kid,Moonlight Assault,Lunar Oracle
+Shattered Maiden,Power Rewind 2,Psychic Kid,Moonlight Assault,
+Silent Statue,Power Rewind 2,Psychic Kid,Moonlight Assault,
+Snowsprite,Power Rewind 2,Psychic Kid,Moonlight Assault,Lunar Oracle
+Whalepup,Power Rewind 2,Psychic Kid,Moonlight Assault,
+Zapamander,Power Rewind 2,Psychic Kid,Moonlight Assault,Gravity Abyss
+Lonewolf's Whisper,Power Rewind 2,Crack Shot,Moonlight Assault,Lunar Oracle
+Mini Wonder,Power Rewind 2,Crack Shot,Moonlight Assault,
+Mr. Wish,Power Rewind 2,Crack Shot,Moonlight Assault,Chefosaurus Rex Warrior
+Soul Summoner,Power Rewind 2,Crack Shot,Moonlight Assault,
+Zapcam,Power Rewind 2,Crack Shot,Moonlight Assault,Lunar Oracle
+Brave George,Power Rewind 2,Psychic Kid / Crack Shot,Moonlight Assault,
+By-the-Wind,Power Rewind 2,Psychic Kid / Crack Shot,Moonlight Assault,Frigid Touch / Lunar Oracle
+Dr. Teddy,Power Rewind 2,Psychic Kid / Crack Shot,Moonlight Assault,
+Enchanting Void,Power Rewind 2,Psychic Kid / Crack Shot,Moonlight Assault,Starfall Inversion
+Festering Gel,Power Rewind 2,Psychic Kid / Crack Shot,Moonlight Assault,Lunar Oracle / Spring Rose
+Voodoo Doll,Power Rewind 2,Psychic Kid / Crack Shot,Moonlight Assault,Fluffy Curse
+Zeno-Purifier,Power Rewind 2,Psychic Kid / Crack Shot,Moonlight Assault,Lunar Oracle
+Butterfly's Emissary,Power Rewind 2,,Moonlight Assault,Ancient Scroll / Glistering Blue / Glistening Blue / Starry Night
+Buzzy Bee,Optimist 5 / Cheer Up 3,A World of Charm / Anti-Burnout / Dream Wild,Moonlight Assault,
+Duet,Optimist 5 / Cheer Up 3,Workaholic / Devoted Laborer / Voluntary Overtime,Moonlight Assault,
+Doctor Raven,Optimist 5 / Cheer Up 3,A World of Charm / Sweet Talk / Anti-Burnout / Dream Wild / Devoted Laborer,Moonlight Assault,
+Flame Essence,Optimist 5 / Cheer Up 3,A World of Charm / Sweet Talk / Anti-Burnout / Dream Wild,Moonlight Assault,Prince
+Gazocchio,Optimist 5 / Cheer Up 3,Devoted Laborer / Voluntary Overtime / Anti-Burnout / Dream Wild,Moonlight Assault,
+Rain Man,Optimist 5 / Cheer Up 3,A World of Charm / Sweet Talk / Anti-Burnout / Dream Wild / Devoted Laborer,Moonlight Assault,Aberrant Progeny / Childlike Whimsy / Youthful Heart
+Wish Box,Optimist 5 / Cheer Up 3,Living Map,Moonlight Assault,Infrasonic Illusion
+Artisan's Touch,Optimist 5 / Covert Energy 5,Come As One,Brute Force Rules,Dissonant Resonance
+Atomic Lighter,Optimist 5 / Covert Energy 5,Come As One,Brute Force Rules,Gravity Abyss
+Atomic Snail,Optimist 5 / Covert Energy 5,Come As One,Brute Force Rules,Lunar Oracle
+Snow Globe,Optimist 5 / Covert Energy 5,Come As One,Brute Force Rules,Aberrant Progeny
+Space Turner,Optimist 5 / Covert Energy 5,Come As One,Brute Force Rules,White Cliff Remnants
+Upper World Spawn,Optimist 5 / Covert Energy 5,Come As One,Brute Force Rules,Aberrant Progeny
+(Territory),Optimist 5 / Cheer Up 3,Voluntary Overtime / Devoted Laborer,Moonlight Assault / Brute Force Rules,
+(Crafting),Optimist 5 / Covert Energy 5,Come As One,Brute Force Rules,
+(Combat),Power Rewind 2,Psychic Kid / Crack Shot,Moonlight Assault,

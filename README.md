@@ -8,7 +8,7 @@ Deviant Master reads a recording or screenshots of your Once Human storage and t
 
 ## What it does
 
-- **Reads your storage.** Give it a screen recording or screenshots. Anything it is not sure about is marked for you to check.
+- **Reads your storage, inventory and vending machines.** Give it a screen recording or screenshots. Each place gets its own section. Anything it is not sure about is marked for you to check.
 - **Rates every deviant.** A 0 to 100 rating and a rank from D to SSS, based on species, ratings, traits and fusion chances. A red X marks what can never be fused.
 - **Plans your fusions.** One button picks the parents, fodder and items for your best fusions, with the chances for each baby. Turn down any pick and it finds the next best.
 - **Copies your good traits.** Say how many fusions you want to do and it lines up fusions that put your best, scarcest traits on low-ranked deviants, so you have more fodder.

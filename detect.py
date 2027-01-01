@@ -62,6 +62,68 @@ def slot(f):
                 best=(sc,c,(y if below>=above else y-CELL+2)+VIEW_TOP-8)
     return None if best is None else (best[1],int(best[2]))
 
+def outline(f,p=None):
+    """-> (x, y, w, h) of a highlighted square anywhere on screen except in the storage grid, or None. p: the popup, whose colored tag can touch it."""
+    m=teal(f[::2,::2]).astype(np.uint8)
+    if p: x,y=p[0]//2,p[1]//2; m[max(0,y-64):max(0,y-10),max(0,x-2):x+284]=0
+    n,_,st,_=cv2.connectedComponentsWithStats(cv2.dilate(m,np.ones((3,3),np.uint8)),connectivity=8); best=None
+    for x,y,w,h,a in st[1:]:
+        if not(35<=w<=130 and 20<=h<=130 and h<=1.3*w) or a>.4*w*h: continue
+        b=m[y:y+h,x:x+w]; sides=[b[:5].any(0).mean(),b[-5:].any(0).mean(),b[:,:5].any(1).mean(),b[:,-5:].any(1).mean()]
+        if sum(v>.75 for v in sides)<3 or min(sides[2:])<.6: continue    # the edge of a list can cut off its top or bottom
+        X,Y=2*int(x)+2,2*int(y)+2; c=round((X-GX)/PITCH)
+        if 0<=c<COLS and abs(X-GX-c*PITCH)<7 and VIEW_TOP-20<Y<VIEW_BOT and abs(2*w-4-CELL)<12: continue
+        if best is None or a>best[0]: best=(a,(X,Y,2*int(w)-4,2*int(h)-4))
+    return best and best[1]
+
+SHELF=cv2.imread(os.path.join(HERE,'templates','shelves.png'),0)   # "Listed Items", the heading above a vending machine's list
+def shelves(g):
+    """Is the list of a vending machine open?"""
+    return bool(cv2.matchTemplate(g[342:388,144:304],SHELF,cv2.TM_CCOEFF_NORMED).max()>.7)
+def shelf_row(f):
+    """-> (x, y, w, h) of the highlighted picture in a vending machine's list, or None. Its right edge is the part that is always colored."""
+    on=np.concatenate([[0],teal(f[384:1180:2,224:244:2]).any(1).astype(np.int8),[0]]); a=np.where(np.diff(on)==1)[0]; b=np.where(np.diff(on)==-1)[0]
+    if not len(a): return None
+    k=int((b-a).argmax()); h=2*int(b[k]-a[k]); return (150,384+2*int(a[k]),86,h) if 40<=h<=110 else None
+TITLE,STOCK=(slice(206,248),slice(178,560)),(slice(206,248),slice(690,815))   # its title, and the count of its items (like 15/99)
+def place(o,shop):
+    """What the highlighted square belongs to: a vending machine, the character's own 8 wide inventory, or another menu"""
+    if shop: return 'shop'
+    if not o: return 'other'
+    c=round((o[0]-136)/PITCH); return 'bag' if 0<=c<8 and abs(o[0]-136-c*PITCH)<9 and abs(o[2]-CELL)<12 else 'other'
+
+def alike(a,b):
+    """Do two small pictures of the screen show the same rows in the vending machine's list?"""
+    hp=lambda g:(lambda f:f-cv2.GaussianBlur(f,(0,0),4))(g[98:290].astype(np.float32))[:,38:60]; a,b=hp(a),hp(b); n=0
+    for i in range(0,182,26):                                     # the pictures of the 7 rows in view
+        u,v=a[i:i+26],b[i:i+26]; p,q=(u*u).sum(),(v*v).sum(); n+=max(p,q)<2*u.size or float((u*v).sum()/max(1e-6,np.sqrt(p*q)))>.75
+    return n>=5
+
+def chained(g,o):
+    """Does the square at o show the chain of a linked deviant?"""
+    w=g[max(0,o[1]-4):o[1]+40,max(0,o[0]-4):o[0]+42]
+    return bool(w.shape[0]>=LINK.shape[0] and w.shape[1]>=LINK.shape[1] and cv2.matchTemplate(w,LINK,cv2.TM_CCOEFF_NORMED).max()>.75)
+
+def moved(a,b):
+    """Two looks at squares in a list of unknown size: is it the same square? a, b: (small picture of the screen, its outline).
+    The list may have been scrolled in between, so the squares around both are compared."""
+    (A,o),(B,q)=a,b
+    if A is None or B is None: return False
+    if abs(o[0]-q[0])>12: return False
+    bot=lambda r:r[1]+r[3]; dy=(q[1]-o[1]) if abs(o[3]-q[3])<8 else 0 if abs(o[1]-q[1])<8 or abs(bot(o)-bot(q))<8 else None
+    if dy is None: return False
+    hp=lambda g:(lambda f:f-cv2.GaussianBlur(f,(0,0),4))(g.astype(np.float32)); A,B=hp(A),hp(B); s=A.shape[0]/H; pit=max(o[2],q[2])*1.14*s; W_=np.ones_like(A)
+    for r,M in((o,0),(q,0)): x,y,w,h=[v*s for v in r]; W_[int(max(0,y-2)):int(y+h+3),int(max(0,x-2)):int(x+w+3)]=M
+    def band(k,d):
+        """How alike the row k rows further is when the list has moved by d"""
+        y0=int(o[1]*s+k*pit); y1=int(y0+pit); x0=int(max(0,(o[0])*s-2.5*pit)); x1=int(min(A.shape[1],o[0]*s+3.5*pit)); d=int(round(d*s))
+        if min(y0,y0+d)<0 or max(y1,y1+d)>A.shape[0]: return -1
+        u,v,w=A[y0:y1,x0:x1],B[y0+d:y1+d,x0:x1],W_[y0:y1,x0:x1]*(W_[y0+d:y1+d,x0:x1]); n=np.sqrt((u*u*w).sum()*(v*v*w).sum()); return float((u*v*w).sum()/n) if n>0 else -1
+    near=lambda d:max(min(band(0,d+e),max(band(-1,d+e),band(1,d+e))) for e in(-4,0,4))
+    still=near(0)
+    if abs(dy)<8: return still>.6
+    there=near(dy); return there>.6 and there>still+.1
+
 def bar_profile(f):
     """Brightness of the scrollbar line against its surroundings, one value per screen row of the track."""
     s=f[VIEW_TOP:VIEW_BOT,BAR_X-10:BAR_X+12].astype(np.float32).mean(2)

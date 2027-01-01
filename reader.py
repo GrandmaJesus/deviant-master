@@ -29,13 +29,21 @@ def scan_part(a):
     while i<end:
         if not cap.grab(): break
         if i%step==0:
-            f=D.normalise(cap.retrieve()[1]); g=cv2.cvtColor(f,cv2.COLOR_BGR2GRAY); r={'t':i/rate,'slot':D.slot(f)}
+            f=D.normalise(cap.retrieve()[1]); g=cv2.cvtColor(f,cv2.COLOR_BGR2GRAY); shop=D.shelves(g); r={'t':i/rate,'slot':None if shop else D.slot(f)}
             r['bar']=D.bar_profile(f); p=D.popup(g)
             if int(r['t']*FPS)%4==0: r['links']=D.links(g)
             if p and p[3]>=100:
                 c=crops(f,p[0],p[1])
                 if c: r.update(p=p,c={k:cv2.imencode('.png',v,[16,1])[1] for k,v in c.items()})
-            elif not p: r['count']=cv2.imencode('.png',f[370:414,1850:1975],[16,1])[1] if int(r['t']*FPS)%10==0 else None
+            if shop:
+                r['shop']=True
+                if not p and int(r['t']*FPS)%5==0: r['sign']=[cv2.imencode('.png',f[z],[16,1])[1] for z in(D.TITLE,D.STOCK)]; r['list']=cv2.imencode('.jpg',cv2.resize(g,None,fx=.25,fy=.25,interpolation=cv2.INTER_AREA),[1,90])[1]
+            if not r['slot']:                                     # not a square of the large storage: any other list on screen
+                o=D.shelf_row(f) if shop else D.outline(f,p)
+                if o:
+                    r['out']=o; r['chain']=not shop and D.chained(g,o)
+                    if not p: r['pan']=cv2.imencode('.jpg',cv2.resize(g,None,fx=.25,fy=.25,interpolation=cv2.INTER_AREA),[1,90])[1]
+            if not p: r['count']=cv2.imencode('.png',f[370:414,1850:1975],[16,1])[1] if int(r['t']*FPS)%10==0 else None
             out.append(r)
         i+=1
     return out
@@ -124,8 +132,14 @@ SP={norm(s):s for s in SPECIES}; SP['gentlemanrabbit']='Gentleman Rabbit'; NICK=
 RENAMED={'Azure Dragon':'Chefosaurus Rex'}; SP.update({norm(a):b for a,b in RENAMED.items()})   # the game shows a new name for the same deviant
 VAR={norm(r['trait']):r['trait'] for r in csv.DictReader(open(os.path.join(HERE,'known_traits.csv'),encoding='utf-8-sig')) if r['category']=='Variant'}
 
+TRAITOF={m.group(1):r['trait'] for r in ROWS if r['category']=='Variant' and (m:=re.match(r'[^,(]+ - ([^,(]+?)\s*(?:\(.*)?$',r['effect_or_variant']))}   # Nutcracker - Displaced Fairy Tale has the Twisted Fairy Tale trait
+def as_trait(who):
+    """The deviant's name with its version called what its trait calls it."""
+    b,s,v=who.partition(' – '); return b+s+TRAITOF.get(v,v)
+
 def match_trait(text,end,who=''):
     """-> name, level, score 0-100, runner-up, category"""
+    who=as_trait(who)
     m=re.match(r'^(.*?)[\s\-–]*(\d)$',text) if text else None
     body,dig=(m.group(1),m.group(2)) if m and norm(text) not in KNOWN else (text,None)
     q=norm(body); res=[]
@@ -143,6 +157,7 @@ def is_scp(c):
     g=cv2.cvtColor(c,cv2.COLOR_BGR2GRAY)[:, :44]; return float(cv2.matchTemplate(g,ICON,cv2.TM_CCOEFF_NORMED).max())>.8
 
 def read_trait(cs,who=''):
+    who=as_trait(who)
     solid=cs[-1]; strip,moving=stitch(cs); img,end,whole=first_name(strip,moving)
     img=cv2.copyMakeBorder(img,6,6,8,12,cv2.BORDER_REPLICATE); text,conf=ocr(cv2.cvtColor(img,cv2.COLOR_GRAY2BGR))
     text=text.replace('—','–'); r={'raw':text,'end_seen':end,'color':tint(solid[4:38,44:50]),'flags':[]}
@@ -213,14 +228,14 @@ def species(c):
     t=' '.join(ocr(p)[0] for p in parts).replace('－','-').strip(); t=re.sub(r'\s*[-–—]\s*',' – ',t,count=1) if re.search(r'\s[-–—]|[-–—]\s',t) else t
     base,_,var=t.partition(' – ')
     if two and not var:
-        a,b=[ocr(p)[0].strip(' -–—') for p in parts]; k=max(VAR,key=lambda s:fuzz.ratio(norm(b),s))
+        a,b=[ocr(p)[0].strip(' -–—') for p in parts]; k=max([*VAR,*map(norm,TRAITOF)],key=lambda s:fuzz.ratio(norm(b),s))
         if fuzz.ratio(norm(b),k)>=86: base,var=a,b
     if NICK:                                                      # a deviant the player gave a name of their own
         k=max(NICK,key=lambda s:fuzz.ratio(norm(base),s))
         if fuzz.ratio(norm(base),k)>=90: return NICK[k],True,t
     k=max(SP,key=lambda s:fuzz.ratio(norm(base),s)); s=fuzz.ratio(norm(base),k); name=SP[k] if s>=80 else base; ok=s>=86
     if var:
-        v=max(VAR,key=lambda s:fuzz.ratio(norm(var),s)); sv=fuzz.ratio(norm(var),v); name+=' – '+(VAR[v] if sv>=80 else var); ok&=sv>=86
+        V={**VAR,**{norm(x):x for x in TRAITOF}}; v=max(V,key=lambda s:fuzz.ratio(norm(var),s)); sv=fuzz.ratio(norm(var),v); name+=' – '+(V[v] if sv>=80 else var); ok&=sv>=86
     return name,ok,t
 
 def kind(c):
@@ -236,7 +251,7 @@ def fill_slots(fr):
             i+=1; continue
         j=i
         while j+1<len(fr) and 'c' in fr[j+1] and fr[j+1]['t']-fr[j]['t']<.12 and abs(fr[j+1]['p'][0]-fr[j]['p'][0])+abs(fr[j+1]['p'][1]-fr[j]['p'][1])<60: j+=1
-        if not any(x['slot'] for x in fr[i:j+1]) and last and r['t']-last['t']<.35:
+        if not any(x['slot'] or x.get('out') for x in fr[i:j+1]) and not any(x.get('out') for x in fr[max(0,i-7):i] if last and x['t']>last['t']) and last and r['t']-last['t']<.35:
             for x in fr[i:j+1]: x['slot']=last['slot']; x['guess']=True
         lit=[x for x in fr[i:j+1] if x['slot']]
         if lit:                                                   # the popup hides its own slot in some frames
@@ -257,6 +272,59 @@ def segments(fr):
             else: cur=[r]; seg.append(cur)
         elif 'c' in r and cur and r['t']-cur[-1]['t']<.12: pass
     return seg
+
+def where(s,o,V):
+    """-> (kind of place, its name, item count, number of the machine)"""
+    t=s[len(s)//2]['t']; v=next((v for v in V if v['start']-.3<=t<=v['end']+.3),None); k=D.place(o,v)
+    return (k,v['name'],v['count'],v['no']) if k=='shop' else (k,'',None,0)
+
+def outside(fr):
+    """Looks at deviants that are not in the large storage: the character's side of the screen, or any other menu. -> [(frames, outline, small picture, linked, place)]"""
+    out=[]; i=0
+    while i<len(fr):
+        if 'c' not in fr[i] or fr[i]['slot']: i+=1; continue
+        j=i
+        while j+1<len(fr) and 'c' in fr[j+1] and not fr[j+1]['slot'] and fr[j+1]['t']-fr[j]['t']<.12: j+=1
+        k=i
+        while k>0 and 'c' not in fr[k-1] and not fr[k-1]['slot'] and fr[i]['t']-fr[k-1]['t']<.6: k-=1
+        o=None; part=[]
+        for x in fr[i:j+1]:                                       # another square without the popup going away in between
+            if x.get('out'):
+                if o and max(abs(x['out'][0]-o[0]),abs(x['out'][1]-o[1]))>24 and len(part)>1: out.append((part,o,k)); part=[]; k=i
+                o=x['out']
+            part.append(x)
+        out.append((part,o,k)); i=j+1
+    r=[]; V=machines(fr)
+    for s,o,k in out:
+        pre=[x for x in fr[k:k+14] if x['t']<s[0]['t'] and x.get('out')]
+        if not o and pre: o=pre[-1]['out']
+        mine=[x for x in pre if o and max(abs(x['out'][0]-o[0]),abs(x['out'][1]-o[1]))<9]; pan=next((x['pan'] for x in reversed(mine) if 'pan' in x),None)
+        r.append((s,o,pan,any(x.get('chain') for x in mine+[x for x in s if x.get('out')]),where(s,o,V)))
+    return [x for x in r if len(x[0])>=3 and max(f['p'][3] for f in x[0])>=SOLID]
+
+def machines(fr):
+    """Every time a vending machine was open: [dict(start, end, name, count, view)], with no the number of the machine it was.
+    It is the same machine as before, unless its name, its item count or the top of its list shows that it is another one."""
+    V=[]; gone=99
+    for r in fr:
+        if r.get('shop'):
+            if gone>FPS*.3: V.append(dict(start=r['t'],signs=[],views=[]))
+            V[-1]['end']=r['t']; gone=0
+            if 'sign' in r: V[-1]['signs'].append(r['sign']); V[-1]['views'].append(r['list'])
+        elif 'p' not in r: gone+=1
+    known=[]
+    for v in V:
+        L=v.pop('signs'); w=v.pop('views'); L=[L[i] for i in sorted({len(L)*k//5 for k in range(5)})] if L else []; names=[]; counts=[]
+        for a,b in L:
+            t,c=ocr(dec(a)); names.append(t if c>.8 else ''); m=re.search(r'(\d{1,3})\s*/\s*\d{2,3}',ocr(dec(b))[0]); counts.append(int(m.group(1)) if m else None)
+        v.update(sign(max(set(names),key=names.count) if names else '',max(set(counts),key=counts.count) if counts else None)); v['view']=[cv2.imdecode(x,0) for x in w[:3]]
+        v['no']=next((k for k,o in enumerate(known) if o['name']==v['name'] and (None in(o['count'],v['count']) or o['count']==v['count']) and (not o['view'] or not v['view'] or any(D.alike(x,y) for x in o['view'] for y in v['view']))),None)
+        if v['no'] is None: v['no']=len(known); known.append(v)
+    return V
+
+def sign(title,count):
+    """The usual title only says Shelves, so anything else there is the machine's own name."""
+    t=title.strip(' .|-'); return dict(name='' if len(norm(t))<2 or fuzz.ratio(norm(t),'shelves')>=65 else t[:40],count=count)
 
 def linked_slots(fr,known):
     """Slots that show the chain. Every square in view is checked, because the popup often hides the corner of its own."""
@@ -281,7 +349,7 @@ def total_count(fr):
 
 def use_variant(species_name,tr):
     """A variant's name says which trait it has: The Digby Boy – Prism with "Voluntary Overtime..." has the Prism one."""
-    var=species_name.partition(' – ')[2]
+    var=as_trait(species_name).partition(' – ')[2]
     if not var or any(t.get('name','').endswith(' – '+var) for t in tr): return
     full={n for n,_,_ in KNOWN.values() if n.endswith(' – '+var)}
     for t in tr:
@@ -289,9 +357,9 @@ def use_variant(species_name,tr):
         q=norm(t['raw']); m=[n for n in full if len(q)>=6 and max(fuzz.ratio(q,norm(n)[:len(q)+d]) for d in (-1,0,1))>=88]
         if len(m)==1: t.update(name=m[0],level='',flags=[]); return
 
-def read_segment(s,total,shots):
+def read_segment(s,total,shots,col=None):
     solid=[r for r in s if r['p'][3]>=195] or s[-2:]; usable=[r for r in s if r['p'][3]>=SOLID] or s[-2:]
-    col=s[-1]['slot'][0]; pick=[solid[i] for i in sorted({0 if len(solid)<3 else 1,len(solid)//2,len(solid)-1})]
+    col=s[-1]['slot'][0] if col is None else col; pick=[solid[i] for i in sorted({0 if len(solid)<3 else 1,len(solid)//2,len(solid)-1})]
     for j in [len(solid)//2,-1,len(solid)*3//4,len(solid)//4]:           # another frame if this one was mid-fade
         name,ok,raw=species(dec(solid[j]['c']['head']))
         if ok: break
@@ -305,7 +373,7 @@ def read_segment(s,total,shots):
             if 'unknown trait' in t['flags'] and f't{i}' not in solid[-1]['c']: continue   # background showing through while the popup faded in
             tr.append(t)
     use_variant(name,tr)
-    fl=[]; var=name.partition(' – ')[2]
+    fl=[]; var=as_trait(name).partition(' – ')[2]
     if var and not any(t.get('name','').endswith(' – '+var) for t in tr): fl.append(f'the name says {var}, but no {var} trait was read')
     if not ok: fl.append('species unclear')
     if not o1 or sk not in list('12345'): fl.append('skill rating unclear')
@@ -356,22 +424,33 @@ def merge(a,b):
 
 def read_video(path,progress=lambda p,m:None,shots=None,saved=None):
     t0=time.time(); fr=frames(path,progress); progress(.76,'Reading the text'); total=total_count(fr)
-    seg=[s for s in segments(fill_slots(fr)) if len(s)>=3 and max(r['p'][3] for r in s)>=SOLID]; by={}; looks=[]
-    for i,s in enumerate(seg):
-        looks.append(read_segment(s,total,shots)); progress(.76+.24*(i+1)/len(seg),f'Reading the text ({i+1} of {len(seg)})')
-    at=place(looks,seg,total,saved)
+    seg=[s for s in segments(fill_slots(fr)) if len(s)>=3 and max(r['p'][3] for r in s)>=SOLID]; by={}; looks=[]; away=outside(fr); lost=0
+    if seg: n=len(away); away=[a for a in away if a[1]]; lost=n-len(away)   # next to a storage recording, a popup without any outline is not trusted
+    N=len(seg)+len(away); step=lambda k:progress(.76+.24*k/N,f'Reading the text ({k} of {N})')
+    for i,s in enumerate(seg): looks.append(read_segment(s,total,shots)); step(i+1)
+    extra=[]; views=[]
+    for i,(s,o,pan,chain,at) in enumerate(away):
+        d=read_segment(s,total,shots,-1); d['linked']=chain; d['at']=at; v=(None if pan is None else cv2.imdecode(pan,0),o); step(len(seg)+i+1)
+        k=next((k for k in range(len(extra)) if (extra[k]['at'][0],extra[k]['at'][3])==(at[0],at[3]) and same(extra[k],d) and extra[k]['fusion']==d['fusion'] and o and any(w[1] and D.moved(w,v) for w in views[k])),None)
+        if k is None: extra.append(d); views.append([v])
+        else: extra[k]=merge(extra[k],d); views[k].append(v)
+    at=place(looks,seg,total,saved) if seg else {}
     for i,d in enumerate(looks):
         near=[x for x in looks[max(0,i-2):i+3] if x is not d]
         if 'storage position unclear' in d['flags'] and any(abs(x['slot']-d['slot'])==1 for x in near) and all(x['slot']!=d['slot'] or x['species']==d['species'] for x in looks): d['flags'].remove('storage position unclear')
+    first=sorted([(d['time'],*d['at']) for d in extra]+[(d['time'],'storage','',total,0) for d in looks[:1]],key=lambda x:x[0]); places=[]   # in the order they were shown
+    for _,kind_,name,n,no in first:
+        if not any((q['kind'],q['no'])==(kind_,no) for q in places): places.append(dict(kind=kind_,no=no,name=name,count=n))
     chain=linked_slots(fr,at)
     for d in looks:
         if d['slot'] in chain: d['linked']=True
     for d in looks: by[d['slot']]=merge(by[d['slot']],dict(d)) if d['slot'] in by else dict(d)
-    return dict(total=total,deviants=[by[k] for k in sorted(by)],looks=looks,seconds=round(time.time()-t0,1))
+    return dict(total=total,deviants=[by[k] for k in sorted(by)],looks=looks,extra=extra,places=places,unplaced=lost,outside=len(away),seconds=round(time.time()-t0,1))
 
 if __name__=='__main__':
     sys.stdout.reconfigure(encoding='utf-8')
     r=read_video(sys.argv[1]); json.dump(r,open(sys.argv[2],'w',encoding='utf8'),indent=1,ensure_ascii=False)
     print('total',r['total'],'found',len(r['deviants']),'in',r['seconds'],'s')
-    for d in r['looks']:
+    print('outside storage',len(r['extra']),'from',r['outside'],'looks, without a place',r['unplaced'],*[(q['kind'],q['no'],q['name'],q['count'],sum((d['at'][0],d['at'][3])==(q['kind'],q['no']) for d in r['extra'])) for q in r['places']])
+    for d in r['looks']+r['extra']:
         print(f"{d['time']:5.1f}s {d['seen']:4.1f}s r{d['row']}c{d['col']} m{d['margin']:<5} {d['species']} [{d['type']}] {d['skill']}/{d['activity']} F:{d['fusion']} | "+'; '.join(f"{t['name']} ({t['level']}) <{t['raw']}>" for t in d['traits'])+(f"  SKIP {d['skipped']}" if d['skipped'] else '')+(f"  !! {d['flags']}" if d['flags'] else ''))

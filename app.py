@@ -9,10 +9,17 @@ JOB={'running':False,'pct':0,'msg':'','error':'','done':0}
 EMPTY={'total':0,'deviants':[],'source':[],'note':''}
 
 RENAMED={'Azure Dragon':'Chefosaurus Rex'}                        # same as in reader.py, for lists saved before the program knew
+OTHER={'Displaced Fairy Tale':'Twisted Fairy Tale','Dappled Light':'Lights and Shadows','Normal':'Purple','Diamond Count':'Diamond Duke'}     # the game calls these versions one thing in the deviant's name and another in its trait
+CUP='No Such Thing As a Small Cup'                             # saved as an unknown, cut off name before the program knew this trait
 def load():
     try:
         c=json.load(open(DB,encoding='utf8'))
         for d in c['deviants']:
+            for t in d['traits']:
+                if t['name']!=CUP and t['name'].startswith('No Such Thing'): d['flags']=[x for x in d.get('flags',[]) if x!=t['name']+': unknown trait']; t.update(name=CUP,level='')
+                if t['name'].endswith('Twister Fairy Tale'): t['name']=t['name'].replace('Twister','Twisted')
+            v=d['species'].partition(' – ')[2]
+            if v in OTHER and any(t['name'].endswith(OTHER[v]) for t in d['traits']): d['flags']=[x for x in d.get('flags',[]) if x not in('species unclear',f'the name says {v}, but no {v} trait was read')]
             if d['species'] in RENAMED: d['species']=RENAMED[d['species']]; d['flags']=[x for x in d.get('flags',[]) if x!='species unclear']
         return c
     except FileNotFoundError: return json.loads(json.dumps(EMPTY))
@@ -27,12 +34,14 @@ def backup():
         shutil.copy2(DB,p)
 
 SETTINGS=os.path.join(DATA,'settings.json'); FIRST=10001; READ=threading.Lock(); WATCH={'id':''}; PLAN={'pct':0}
+OLDBAD=('Feeling Blue','Worn-out','Lazy Bones','Slacking Off','Baffling Behavior','Holding the Team Back')     # all the program knew up to 2.1
 def settings():
     import fusion
     try: s=json.load(open(SETTINGS,encoding='utf8'))
     except (FileNotFoundError,ValueError): s={}
     for n,t in enumerate(s.get('targets',[])): t.setdefault('id',f'p{n+1}'); t.setdefault('count',1)
     s.setdefault('bad',list(fusion.BAD)); s.setdefault('name','')
+    new=[t for t in fusion.BAD if t not in s.get('badknown',OLDBAD)]; s['bad']+=[t for t in new if t not in s['bad']]; s['badknown']=list(fusion.BAD)     # a bad trait the program just learned joins the player's own list once
     if 'uid' not in s: s['uid']=uuid.uuid4().hex; fresh=True
     else: fresh=False
     if 'items' not in s: s['items']=[dict(id=f'i{n+1}',kind='animal' if a in fusion.ANIMALS else 'item',name=a,trait=t,count=0) for n,(a,t) in enumerate(fusion.ITEMS)]+[dict(id=f'm{n+1}',kind='mutagen',name=f'{t} Mutagen',trait=t,count=0) for n,t in enumerate(('Chaos','Aberrant Progeny','Gravity Abyss','Lunar Oracle'))]
@@ -102,15 +111,15 @@ def export(b):
     with LOCK: c=load(); S=settings(); fr=friends(); own=history()
     if not S['name']: raise ValueError('Fill in your name first, so others can see whose list it is.')
     R=ranked(S); H=all_history(S,fr); odds=share.chances([e for e in H if e['counts']]); safe=re.sub(r'[^\w -]','',S['name']).strip() or 'My'; day=time.strftime('%Y-%m-%d')
-    if kind=='share': data=json.dumps(share.package(S['name'],S['uid'],parts,c,S['items'],own,traitrows(S,c),odds,my_prices()),ensure_ascii=False,indent=1).encode(); f=dialog(webview.FileDialog.SAVE,save_filename=f'{safe} Deviant Master {day}.json',file_types=('Deviant Master file (*.json)',))
+    if kind=='share': data=json.dumps(share.package(S['name'],S['uid'],parts,named(c),S['items'],own,traitrows(S,c),odds,my_prices()),ensure_ascii=False,indent=1).encode(); f=dialog(webview.FileDialog.SAVE,save_filename=f'{safe} Deviant Master {day}.json',file_types=('Deviant Master file (*.json)',))
     else:
-        people=[(S['name'],c,S['items'],traitrows(S,c))]+[(x['name'],dict(deviants=x['parts'].get('deviants',{}).get('list',[])),x['parts'].get('items',[]),x['parts'].get('traits',[])) for x in fr]; sh=[]; t=lambda d:', '.join((x['name']+' '+x['level']).strip() for x in d['traits']); num=lambda v:int(v) if str(v).isdigit() else v
+        people=[(S['name'],named(c),S['items'],traitrows(S,c))]+[(x['name'],dict(deviants=x['parts'].get('deviants',{}).get('list',[])),x['parts'].get('items',[]),x['parts'].get('traits',[])) for x in fr]; sh=[]; t=lambda d:', '.join((x['name']+' '+x['level']).strip() for x in d['traits']); num=lambda v:int(v) if str(v).isdigit() else v
         dn=lambda d:f"{d['species']} {d['skill']}/{d['activity']}"+(f" ({t(d)})" if d['traits'] else '') if 'species' in d else d['name']
-        if 'deviants' in parts: sh.append(('Deviants',[['Whose','Slot','Row','Position','Species','Type','Skill','Activity','Fusion chances','Traits','Rank','Rating','Locked','Linked','Needs checking']]+[[w,*(['Added','',''] if d.get('added') else [d['slot'],d['row'],d['col']]),d['species'],d['type'],num(d['skill']),num(d['activity']),num(d['fusion']),t(d),rk.SCALE[R.deviant(d,S['bad'])],R.score(d,S['bad']) if d['fusion']!='Cannot be fused' else '','Yes' if d.get('keep') else '','Yes' if d.get('linked') else '','; '.join(d.get('flags',[]))] for w,q,_,_ in people for d in q['deviants']]))
+        if 'deviants' in parts: sh.append(('Deviants',[['Whose','Where','Slot','Row','Position','Species','Type','Skill','Activity','Fusion chances','Traits','Rank','Rating','Locked','Linked','Needs checking']]+[[w,d.get('place') or ('' if d.get('added') else 'Large storage'),*(['Added','',''] if d.get('added') else [d['slot'],d['row'],d['col']]),d['species'],d['type'],num(d['skill']),num(d['activity']),num(d['fusion']),t(d),rk.SCALE[R.deviant(d,S['bad'])],R.score(d,S['bad']) if d['fusion']!='Cannot be fused' else '','Yes' if d.get('keep') else '','Yes' if d.get('linked') else '','; '.join(d.get('flags',[]))] for w,q,_,_ in people for d in q['deviants']]))
         if 'items' in parts: sh.append(('Items and mutagens',[['Whose','Kind','Name','Trait','How many','Rank','Difficulty','Where']]+[[w,i['kind'].capitalize(),i['name'],i['trait'],i['count'],rk.SCALE[R.item(i)],i['hard'],i['where']] for w,_,q,_ in people for i in q]))
         if 'projects' in parts:
             import targets
-            L=[d for d in c['deviants'] if not any(x['level']=='X' for x in d['traits'])]; G={d['slot']:R.deviant(d,S['bad']) for d in L}; J=[targets.project(q,L,S['items'],G) for q in S.get('targets',[])]; N=targets.overview(J,L,S['items'],G); nm=lambda g:f"{g['species']} {g['skill']}/{g['activity']} x{g['count']}"
+            L=[d for d in c['deviants'] if not any(x['level']=='X' for x in d['traits'])]; G={d['slot']:R.deviant(d,S['bad']) for d in L}; import groups; J=[groups.view(q,L,S['bad']) if q.get('kind')=='group' else targets.project(q,L,S['items'],G) for q in S.get('targets',[])]; N=targets.overview([q for g in J for q in (groups.parts(g,L,S['items'],G) if g['kind']=='group' else [g])],L,S['items'],G); nm=lambda g:g['name'] if g['kind']=='group' else f"{g['species']} {g['skill']}/{g['activity']} x{g['count']}"
             sh.append(('Projects',[['Needed','All projects','You have','Still to get']+[nm(g) for g in J]]+[[x['what'],x['total'],x['have'],x['get']]+[sum(n for i,n in x['each'] if i==g['id']) for g in J] for x in N]))
         if 'prices' in parts:
             import prices
@@ -162,16 +171,118 @@ def keep_locks(old,new):
         else: lost+=1
     return lost
 
+LABEL={'storage':'Large storage','bag':'Inventory','other':'Other menu'}
+def sig(d): return (d['species'],d['skill'],d['activity'],d['fusion'],tuple(sorted(t['name'] for t in d['traits'])))
+def shared(A,B):
+    """How many of A are also in B, counting every copy"""
+    B=[sig(d) for d in B]; n=0
+    for d in A:
+        if sig(d) in B: B.remove(sig(d)); n+=1
+    return n
+def new_place(c,kind,name='',count=None):
+    """A place where deviants are kept. Vending machines without a name of their own are numbered."""
+    P=c.setdefault('places',[])
+    if kind=='shop' and not name:
+        n=1
+        while any(p['name']==f'Vending machine {n}' for p in P): n+=1
+        name=f'Vending machine {n}'; named=False
+    else: named=kind=='shop'
+    if kind=='storage': i='storage'
+    else:
+        i=f'{kind}1'; n=1
+        while any(p['id']==i for p in P): n+=1; i=f'{kind}{n}'
+    p=dict(id=i,kind=kind,name=name or LABEL[kind],own=named,count=count); P.append(p); return p
+def named(c):
+    """The list with the names of the places filled in, for a file that leaves this PC"""
+    N={p['id']:p['name'] for p in c.get('places',[])}; return {**c,'deviants':[{**d,'place':N.get(d.get('place'),'')} for d in c['deviants']]}
+def find_place(c,q,L,taken=()):
+    """The place in the list that a recording showed. A vending machine is a known one unless its name, count or deviants say otherwise."""
+    P=[p for p in c.setdefault('places',[]) if p['kind']==q['kind'] and p['id'] not in taken]
+    if q['kind']!='shop': return P[0] if P else None
+    if q['name']: return next((p for p in P if p['name']==q['name']),None)
+    best=None
+    for p in P:
+        if p.get('own'): continue
+        M=[d for d in c['deviants'] if d.get('place')==p['id']]; n=shared(L,M); even=q['count'] is not None and q['count']==p.get('count')
+        if even and (n or not M) or n and 2*n>=max(len(L),len(M)): best=max(best or (-1,),(n+.5*even,-P.index(p),p),key=lambda z:z[:2])
+    return best and best[2]
+def put_places(c,r,mode,when,into=None):
+    """Everything that was not in the large storage goes to the place it was seen in, in the order it was shown. -> what happened, in words"""
+    import reader
+    told=[]; taken=set(); order=[]; P=c.setdefault('places',[])
+    if P==[] and not r['deviants'] and any(not d.get('added') for d in c['deviants']): new_place(c,'storage')
+    for q in r['places']:
+        if q['kind']=='storage':
+            if not any(p['id']=='storage' for p in c.setdefault('places',[])): new_place(c,'storage')
+            order.append('storage'); continue
+        L=[d for d in r['extra'] if (d['at'][0],d['at'][3])==(q['kind'],q['no'])]; p=into or find_place(c,q,L,taken); old=[] if not p else [d for d in c['deviants'] if d.get('place')==p['id']]; again=bool(old)
+        if not p: p=new_place(c,q['kind'],q['name'],q['count'])
+        if q['count'] is not None: p['count']=q['count']
+        taken.add(p['id']); order.append(p['id']); L=[{k:v for k,v in d.items() if k!='at'} for d in L]; slot=max([FIRST-1]+[x['slot'] for x in c['deviants']]); n=0; had=list(old)
+        if mode!='add' and old: keep_locks(old,L); c['deviants']=[d for d in c['deviants'] if d.get('place')!=p['id']]; had=[]
+        for d in L:
+            o=next((o for o in had if sig(o)==sig(d)),None)
+            if o:                                                # each one in the list stands for one in the recording, so real twins are kept
+                had.remove(o)
+                if not o.get('checked'): i=next(i for i,x in enumerate(c['deviants']) if x is o); c['deviants'][i]={**reader.merge(dict(o),dict(d)),**{k:o[k] for k in('slot','row','col','added','place','kept','when','keep','for','linked','link_set') if k in o}}
+                continue
+            slot+=1; n+=1; c['deviants'].append({**d,'slot':slot,'row':0,'col':0,'added':True,'place':p['id'],'kept':True,'when':when})
+        told.append(f"{p['name']}: {len(L)} read"+(f", {n} new" if again and mode=='add' else ', replacing what was there' if again else '')+(f", {p['count']} listed in the game" if p.get('count') and q['kind']=='shop' and len(L)<p['count'] else ''))
+    if mode!='add':                                              # the places it showed change order among themselves, the others stay where they are
+        at=[i for i,p in enumerate(P) if p['id'] in order]; L=sorted((P[i] for i in at),key=lambda p:order.index(p['id']))
+        for i,p in zip(at,L): P[i]=p
+    return told
+
 def dead(t):                                                     # traits that leave a deviant with no fusion chance
     return any(x in t for x in('Chaos','Aberrant Progeny','Gravity Abyss','Lunar Oracle'))
 
+NOW={'shop':None,'next':False}                                    # the vending machine that screenshots are being taken of
+def overwrite(c,r,i,when):
+    """Only one place gets what the recording shows. Everything else in the list stays as it is. -> what happened, in words"""
+    if i=='storage':
+        if not r['deviants']: raise ValueError('This recording does not show your large storage, so nothing was changed.')
+        stay=[d for d in c['deviants'] if d.get('added')]; lost=keep_locks([d for d in c['deviants'] if not d.get('added')],r['deviants']); c.update(total=r['total'],gone=[],deviants=r['deviants']+stay)
+        return [f"Large storage: {len(r['deviants'])} read, replacing what was there"]+([f"{lost} locked {'deviant was' if lost==1 else 'deviants were'} not found again. Check your locks"] if lost else [])+([] if r['total'] else ['The storage count (like 252/336) could not be read, so skipped slots cannot be checked'])
+    p=next((p for p in c.get('places',[]) if p['id']==i),None)
+    if not p: raise ValueError('That place is no longer in the list, so nothing was changed.')
+    Q=[q for q in r['places'] if q['kind']==p['kind']]; of=lambda q:[d for d in r['extra'] if (d['at'][0],d['at'][3])==(q['kind'],q['no'])]
+    if len(Q)>1: Q=[q for q in Q if find_place(c,q,of(q)) is p]       # more machines in one recording: only the one that looks like this one
+    if len(Q)!=1: raise ValueError(f"This recording {'shows more than one vending machine, and it is not clear which one is' if Q or p['kind']=='shop' and any(q['kind']=='shop' for q in r['places']) else 'does not show'} {p['name']}, so nothing was changed.")
+    return put_places(c,dict(r,extra=of(Q[0]),places=Q),'only',when,p)
+
+def shown_place(c,q):
+    P=c.setdefault('places',[]); p=None
+    if P==[] and any(not d.get('added') for d in c['deviants']): new_place(c,'storage')
+    if q['kind']!='shop' or q['name']: p=find_place(c,q,[])
+    elif not NOW['next']:
+        M=[p for p in P if p['kind']=='shop' and not p.get('own')]; p=next((p for p in M if p['id']==NOW['shop']),None)
+        if not p or q['count'] is not None and p.get('count') not in(None,q['count']): p=next((p for p in M if q['count'] is None or p.get('count') in(None,q['count'])),None)
+    p=p or new_place(c,q['kind'],q['name'],q['count'])
+    if q['kind']=='shop': NOW.update(shop=p['id'],next=False)
+    if q['count'] is not None: p['count']=q['count']
+    return p['id']
+def change_place(b):
+    """Rename a place, or take it out of the list with everything in it."""
+    with LOCK:
+        c=load(); p=next((p for p in c.get('places',[]) if p['id']==b.get('id') and p['kind']!='storage'),None)
+        if not p: raise ValueError('That place is no longer in the list.')
+        if b.get('remove'): backup(); c['places'].remove(p); c['deviants']=[d for d in c['deviants'] if d.get('place')!=p['id']]
+        else:
+            n=' '.join(str(b.get('name') or '').split())[:40]
+            if not n: raise ValueError('Type a name first.')
+            if any(x is not p and x['name'].lower()==n.lower() for x in c['places']): raise ValueError('Another place already has that name.')
+            p['name']=n
+        store(c); return {'ok':1}
+
 def add_picture(im):
-    """Read one screenshot and put the deviant at the bottom of the list."""
+    """Read one screenshot and put the deviant at the end of the place it is in, or at the bottom of the list when that is not known."""
     import picture
     if JOB['running']: raise ValueError('Wait until the recording has been read, then add screenshots.')
     with READ: picture.R.NICK=settings().get('names',{}); d=picture.read_picture(im,SHOTS)
     with LOCK:
-        c=load(); d['slot']=max([FIRST-1]+[x['slot'] for x in c['deviants']])+1; d['when']=time.strftime('%Y-%m-%d %H:%M'); c['deviants'].append(d); store(c)
+        c=load(); at=d.pop('at',None); d['slot']=max([FIRST-1]+[x['slot'] for x in c['deviants']])+1
+        if at: d['place']=shown_place(c,dict(kind=at[0],name=at[1],count=at[2]))
+        d['when']=time.strftime('%Y-%m-%d %H:%M'); c['deviants'].append(d); store(c)
     return d
 def to_picture(data):
     import numpy as np, cv2
@@ -212,9 +323,10 @@ def decide(b):
             for t in d['traits']:                                # a level only one of them shows is kept
                 for u in o['traits']:
                     if t['name']==u['name'] and t['level']=='X': t['level']=u['level']
-            c['deviants'].remove(d); n={**d,**{k:o[k] for k in('slot','row','col','keep','when','kept','added') if k in o}}
+            c['deviants'].remove(d); n={**d,**{k:o[k] for k in('slot','row','col','keep','when','kept','added','place') if k in o}}
             if o.get('linked') and 'linked unclear' in d['flags']: n['linked']=True; n['flags']=[f for f in d['flags'] if f!='linked unclear']
             if 'added' not in o: n.pop('added',None); n.pop('when',None)
+            if 'place' not in o: n.pop('place',None)
             c['deviants'][c['deviants'].index(o)]=n
         else: raise ValueError('Unknown choice.')
         store(c); return {'ok':1}
@@ -288,18 +400,20 @@ def log():
         with open(os.path.join(DATA,'errors.txt'),'a',encoding='utf8') as f: f.write(time.strftime('%Y-%m-%d %H:%M:%S\n')+traceback.format_exc()+'\n')
     except OSError: pass
 
-def scan(path,mode):
+def scan(path,mode,place=None):
     import reader
     try:
         os.makedirs(SHOTS,exist_ok=True)
         def prog(p,m): JOB.update(pct=round(p*100),msg=m)
         reader.NICK=settings().get('names',{}); r=reader.read_video(path,prog,SHOTS,load()['deviants'] if mode=='add' else None)
-        if not r['deviants']: raise ValueError('No deviant popups were found in this recording. Is the storage screen fully visible?')
+        if not r['deviants'] and not r['extra']: raise ValueError('No deviant popups were found in this recording. Was the popup of each deviant fully visible?')
         with LOCK:
-            backup(); c=load(); note=''
-            if mode=='add' and c['deviants']:
+            backup(); c=load(); note=''; only=not r['deviants']; when=time.strftime('%Y-%m-%d %H:%M'); lost=0
+            if mode=='only': told=overwrite(c,r,place,when); c['source']=c['source']+[os.path.basename(path)]
+            elif only: c['source']=c['source']+[os.path.basename(path)]   # the large storage was not shown, so it stays as it is
+            elif mode=='add' and c['deviants']:
                 if r['total'] and c['total'] and r['total']!=c['total']:
-                    raise ValueError(f"Storage held {c['total']} deviants in the saved list but {r['total']} in this recording, so the slots no longer line up. Use Start a new list instead.")
+                    raise ValueError(f"Storage held {c['total']} deviants in the saved list but {r['total']} in this recording, so the slots no longer line up. Use Read a full recording instead.")
                 by={d['slot']:d for d in c['deviants']}
                 for d in r['deviants']:
                     o=by.get(d['slot'])
@@ -307,13 +421,15 @@ def scan(path,mode):
                     by[d['slot']]=d if not o else o if o.get('checked') else reader.merge(o,d)
                     if o and o.get('checked') and d.get('linked') and 'linked' not in o: o['linked']=True
                 c['deviants']=[by[k] for k in sorted(by)]; c['total']=c['total'] or r['total']; c['source'].append(os.path.basename(path))
-            else: lost=keep_locks(c['deviants'],r['deviants']); c={'total':r['total'],'deviants':r['deviants'],'source':[os.path.basename(path)],'note':''}
-            if not c['total']: note='The storage count (like 252/336) could not be read, so skipped slots cannot be checked.'
-            if mode!='add':
-                c['gone']=[]
-                if lost: note=f"{note} {lost} locked {'deviant was' if lost==1 else 'deviants were'} not found again in this recording. Check your locks. ".lstrip()
-            c['note']=note; store(c)
-        JOB.update(running=False,pct=100,msg=f"Read {len(r['deviants'])} deviants in {r['seconds']:.0f} seconds",done=time.time())
+            else:                                                # a full recording of the storage; inventories and vending machines it did not show are kept
+                stay=[d for d in c['deviants'] if d.get('place')]; lost=keep_locks([d for d in c['deviants'] if not d.get('place')],r['deviants'])
+                c={'total':r['total'],'deviants':r['deviants']+stay,'source':[os.path.basename(path)],'note':'','gone':[],'places':c.get('places',[])}
+                if lost: note=f"{lost} locked {'deviant was' if lost==1 else 'deviants were'} not found again in this recording. Check your locks. "
+            if mode!='only': told=put_places(c,r,mode,when)
+            if r['unplaced']: told.append(f"{r['unplaced']} {'popup was' if r['unplaced']==1 else 'popups were'} skipped, because no highlighted square was seen")
+            if not c['total'] and not only and mode!='only': note='The storage count (like 252/336) could not be read, so skipped slots cannot be checked. '+note
+            c['note']=(''.join(t+'. ' for t in told if r['extra'] or mode=='only')+note).strip(); store(c)
+        JOB.update(running=False,pct=100,msg=f"Read {len(r['deviants'])+len(r['extra'])} deviants in {r['seconds']:.0f} seconds",done=time.time())
     except Exception as e:
         log(); JOB.update(running=False,error=str(e) or type(e).__name__)
 
@@ -359,9 +475,14 @@ class H(BaseHTTPRequestHandler):
             import targets
             G={d['slot']:d['grade'] for d in c['deviants']}; L=[d for d in c['deviants'] if not any(t['level']=='X' for t in d['traits'])]; c['targets']=[]
             for b in S.get('targets',[]):
+                import groups
+                if b.get('kind')=='group':
+                    try: c['targets'].append(groups.view(b,L,S['bad']))
+                    except ValueError: pass
+                    continue
                 try: g=targets.project(b,L,S['items'],G); c['targets'].append({**g,**targets.progress(g,L,S['items'],G)})
                 except ValueError: log()
-            c['needs']=targets.overview(c['targets'],L,S['items'],G)
+            c['needs']=targets.overview([q for g in c['targets'] for q in (groups.parts(g,L,S['items'],G) if g['kind']=='group' else [g])],L,S['items'],G) if c['targets'] else []
             return self.out(c)
         if p=='/api/planning': return self.out(PLAN)
         if p=='/api/backups': return self.out(backups())
@@ -384,17 +505,20 @@ class H(BaseHTTPRequestHandler):
             with LOCK:
                 if JOB['running']: return self.out({'error':'Already reading a recording.'},code=409)
                 JOB.update(running=True,pct=0,msg='Starting',error='',done=0)
-            threading.Thread(target=scan,args=(f,b.get('mode')),daemon=True).start(); return self.out({'ok':1})
+            threading.Thread(target=scan,args=(f,b.get('mode'),b.get('place')),daemon=True).start(); return self.out({'ok':1})
         try:
             if self.path=='/api/picture': return self.out({'deviant':add_picture(to_picture(base64.b64decode(b.get('data') or '')))})
             if self.path=='/api/watch':
                 if b.get('start'):
+                    NOW.update(shop=None,next=False)
                     WATCH.update(id=str(b.get('id')),seq=ctypes.windll.user32.GetClipboardSequenceNumber())
                     def warm():
                         import picture, numpy as np
                         with READ: picture.R.ocr(np.zeros((48,160,3),np.uint8))
                     threading.Thread(target=warm,daemon=True).start(); return self.out({})
                 return self.out(wait_picture(str(b.get('id'))))
+            if self.path=='/api/place': return self.out(change_place(b))
+            if self.path=='/api/nextshop': NOW['next']=True; return self.out({'ok':1})
             if self.path=='/api/unwatch': WATCH['id']=''; return self.out({})
             if self.path=='/api/did': return self.out(did(b))
             if self.path=='/api/simulate': return self.out(simulate(b))
@@ -445,7 +569,7 @@ class H(BaseHTTPRequestHandler):
                     if 'name' in b: S['name']=share_name(b['name'])
                     if 'targets' in b:
                         import targets
-                        c=load()['deviants']; S['targets']=[{**{k:g[k] for k in('id','kind','species','skill','activity','count')},'traits':g['traits'] if g['kind']=='custom' else []} for g in (targets.project(x,c,S['items'],{}) for x in b['targets'][:30])]
+                        c=load()['deviants']; import groups; S['targets']=[groups.clean(x,c) for x in b['targets'][:30] if x.get('kind')=='group']; S['targets']+=[{**{k:g[k] for k in('id','kind','species','skill','activity','count')},'traits':g['traits'] if g['kind']=='custom' else []} for g in (targets.project(x,c,S['items'],{}) for x in b['targets'][:30] if x.get('kind')!='group')]; at={str(x.get('id')):n for n,x in enumerate(b['targets'])}; S['targets'].sort(key=lambda x:at.get(x['id'],99))
                     if 'rank' in b:
                         import ranks
                         R=S.setdefault('ranks',{})
@@ -482,11 +606,25 @@ class H(BaseHTTPRequestHandler):
                         import targets
                         q=next((x for x in S.get('targets',[]) if x.get('id')==b['project']),None)
                         if not q: raise ValueError('That project is no longer there.')
+                        if q.get('kind')=='group':
+                            import groups
+                            r=groups.plan(q,L,S['items'],S['bad'],G,tell,no)
+                            for s in r['steps']:
+                                if s.get('more'): s['baby_rank']=ranks.SCALE[R.baby(s,S['bad'])]
+                                else: R.trade(s,by,its,S['bad'])
+                            return self.out(r)
                         t=targets.project(q,L,S['items'],G); r=dict(steps=[],shop=[],wanted=[],left=[],lines=[],species=t['species'],chain=True,total=0,have=0)
                         try:
-                            if t['left']: r=fusion.plan(L,S['items'],S['bad'],t['species'],tell,G,None if t['kind']=='any' else t,t['left'],no)
+                            if t['left']: r=targets.bis_plan(t,L,S['items'],S['bad'],G,tell,t['left'],no) if t['kind']=='best' else fusion.plan(L,S['items'],S['bad'],t['species'],tell,G,None if t['kind']=='any' else t,t['left'],no)
                         except ValueError as e: r['problem']=str(e)
                         r['project']=t['id']
+                        if t['kind']=='best' and t['left']: r['lacking']=targets.lacking(t,L,S['items'],G,r)
+                    elif b.get('best'):
+                        import targets
+                        t=targets.make(dict(species=b.get('species'),kind='best'),L,S['items'],G); r=dict(steps=[],shop=[],wanted=[],left=[],lines=[],species=t['species'],chain=True,total=0,have=0)
+                        try: r=targets.bis_plan(t,L,S['items'],S['bad'],G,tell,1,no)
+                        except ValueError as e: r['problem']=str(e)
+                        r['bis']=[' or '.join(fusion.text(k) for k in z) for z in fusion.top_for(t['species'],t['type'])]; r['lacking']=targets.lacking(t,L,S['items'],G,r)
                     elif b.get('more'):
                         import targets
                         r=targets.more(L,S['items'],b.get('species') or '',S['bad'],G,R,fusion.num(b.get('count')) or 1,no,bool(b.get('same')))

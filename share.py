@@ -42,7 +42,7 @@ def chances(H):
         if y['sp'] not in sp: continue
         if len(sp)==2: m=max(sp,key=sp.get); add('Species',f'Species with {sp[m]*100:.0f}% of the shares',sp[m],y['sp']==m,-sp[m])
         ty=a['type'] if y['sp']==a['sp'] else b['type']; got=(y['general'],tuple(k for k,_ in y['typed']),y['deviated'])
-        for i,r in enumerate(F.slots(a,b,fo,ty)):
+        for i,r in enumerate(F.slots(a,b,fo,ty,y['sp'])):
             o={k:p for k,p in r.items() if k}
             if not o or any(k[1]=='X' for k in o): continue
             k=max(o,key=o.get); alone=len(o)==1; add('Traits',('Against nothing' if alone else 'Against another trait')+f', {o[k]*100:.0f}%',o[k],k in got[i],(0 if alone else 10)+o[k])
@@ -63,7 +63,7 @@ PARTS=('deviants','items','projects','prices','history','traits','chances')
 def package(name,uid,parts,cat,items,hist,traitrows,odds,prices):
     p={}
     if 'prices' in parts: p['prices']=prices
-    if 'deviants' in parts: p['deviants']=dict(total=cat.get('total',0),list=[{**{k:d.get(k) for k in('slot','row','col','species','type','skill','activity','fusion')},'added':bool(d.get('added')),'linked':bool(d.get('linked')),'traits':[dict(name=t['name'],level=t['level']) for t in d['traits']]} for d in cat['deviants']])
+    if 'deviants' in parts: p['deviants']=dict(total=cat.get('total',0),list=[{**{k:d.get(k) for k in('slot','row','col','species','type','skill','activity','fusion')},'added':bool(d.get('added')),'place':d.get('place') or '','linked':bool(d.get('linked')),'traits':[dict(name=t['name'],level=t['level']) for t in d['traits']]} for d in cat['deviants']])
     if 'items' in parts: p['items']=[{k:i.get(k,'') for k in('kind','name','trait','count','hard','where')} for i in items]
     if 'history' in parts: p['history']=hist
     if 'traits' in parts: p['traits']=traitrows
@@ -83,7 +83,7 @@ def read(path):
         L=[]; seen=set()
         for x in lst(d.get('list'),5000):
             n=whole(x.get('slot'),99999); m=mini(x)
-            if n and n not in seen and m['species']: seen.add(n); L.append({**m,'slot':n,'row':whole(x.get('row')),'col':whole(x.get('col'),6),'fusion':x['fusion'] if x.get('fusion') in('0','1','2','3','4','5','Cannot be fused') else '','added':x.get('added') is True,'linked':x.get('linked') is True,'flags':[],'skipped':[]})
+            if n and n not in seen and m['species']: seen.add(n); L.append({**m,'slot':n,'row':whole(x.get('row')),'col':whole(x.get('col'),6),'fusion':x['fusion'] if x.get('fusion') in('0','1','2','3','4','5','Cannot be fused') else '','added':x.get('added') is True,'place':s(x.get('place'),40),'linked':x.get('linked') is True,'flags':[],'skipped':[]})
         o['parts']['deviants']=dict(total=whole(d.get('total'),1000),list=L)
     if 'items' in p: o['parts']['items']=[{**item(i),'count':whole(i.get('count'),999),'hard':i.get('hard') if i.get('hard') in HARD else '','where':s(i.get('where'),300)} for i in lst(p['items'],500) if s(i.get('name')) and s(i.get('trait'))]
     if 'prices' in p:

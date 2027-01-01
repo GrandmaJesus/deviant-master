@@ -45,6 +45,7 @@ def own_names(base,var,guess=True):
 
 def read_trait(c,who=''):
     """One look at a trait box. The name may be scrolling, so either end of it can be out of sight."""
+    who=R.as_trait(who)
     g=cv2.cvtColor(c,cv2.COLOR_BGR2GRAY)[3:39,R.TX0:R.TX1]; m,ps=pieces(g); W=len(m); got=[]
     r=dict(raw='',end_seen=False,color=R.tint(c[4:38,44:50]),flags=[])
     for a,b in ps:
@@ -88,6 +89,16 @@ def read_trait(c,who=''):
     elif s<88: r['flags'].append('name unclear')
     r['end_seen']=any(not p['cut_r'] for p in got); r.update(name=n,level=(lev or 'X') if lv else ''); return r
 
+def where(im):
+    """-> (kind of place, its name, item count) for a picture of the whole screen, or None for a snip or the large storage"""
+    h,w=im.shape[:2]
+    if h<700 or abs(w/h-16/9)>.02: return None
+    f=D.normalise(im); g=cv2.cvtColor(f,cv2.COLOR_BGR2GRAY)
+    if D.shelves(g):
+        m=re.search(r'(\d{1,3})\s*/\s*\d{2,3}',R.ocr(f[D.STOCK])[0]); t,c=R.ocr(f[D.TITLE]); q=R.sign(t if c>.8 else '',int(m.group(1)) if m else None); return ('shop',q['name'],q['count'])
+    if D.slot(f): return None
+    o=D.outline(f,D.popup(g)); return (D.place(o,False),'',None) if o else None
+
 def read_picture(im,shots=None):
     f,x,y,bottom,chain=find(im); c=R.crops(f,x,y)
     if c is None: raise ValueError('The popup could not be read in this picture.')
@@ -96,16 +107,18 @@ def read_picture(im,shots=None):
     if not hd: n=0                                                # no Traits heading, so what follows are its skills
     elif not n: fl.append('traits could not be seen')
     tr=[read_trait(c[f't{i}'],name) for i in range(n)]
-    R.use_variant(name,[t for t in tr if 'name' in t]); tr=[t for t in tr if t['raw'].strip()]; kept=[t for t in tr if not t.get('skipped')]; var=name.partition(' – ')[2]
+    R.use_variant(name,[t for t in tr if 'name' in t]); tr=[t for t in tr if t['raw'].strip()]; kept=[t for t in tr if not t.get('skipped')]; var=R.as_trait(name).partition(' – ')[2]
     if var and not any(t['name'].endswith(' – '+var) for t in kept): fl.append(f'the name says {var}, but no {var} trait was read')
     if not ok: fl.append('species unclear')
     if sk not in list('12345'): fl.append('skill rating unclear')
     if ac not in list('12345'): fl.append('activity rating unclear')
     if not fu: fl.append('fusion chances unclear')
-    if chain is None and fu.isdigit() and fu!='0': fl.append('linked unclear')
+    at=where(im)
+    if chain is None and (at or [''])[0]!='shop' and fu.isdigit() and fu!='0': fl.append('linked unclear')
     if bottom<y+254+58*((n+1)//2)+42: fl.append('the bottom of the popup is cut off, so a trait may be missing')
     for t in kept: fl+=[f"{t['name']}: {a}" for a in t['flags']]
     d=dict(row=0,col=0,slot=0,added=True,species=name,type=R.kind(c['tag']),skill=sk,activity=ac,fusion=fu,linked=bool(chain),traits=[{k:t[k] for k in('name','level','color','raw','end_seen')} for t in kept],skipped=[t['raw'] for t in tr if t.get('skipped')],flags=fl)
+    if at: d['at']=at
     if shots:
         fit=lambda i:cv2.copyMakeBorder(i,0,2,0,max(0,500-i.shape[1]),cv2.BORDER_CONSTANT)[:, :500]
         rows=[fit(c['head']),fit(np.hstack([c['skill'],c['act'],c['fus']]))]+[fit(np.hstack([c[f't{j}'] for j in range(i,min(i+2,n))])) for i in range(0,n,2)]

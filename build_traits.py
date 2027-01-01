@@ -55,6 +55,7 @@ Work of Proficiency||5% chance no Power used''')
 add('Crafting',H,'''Eureka Moment||1% chance +10 units, interval +50%. Same name as a Deviated trait
 The Joy of Slacking Off||10% chance no Mood used, speed -20%
 Smooth Sheep Rustler||Mood under 20%: takes 5 Power from others''')
+add('Crafting (negative)','Game screenshot 3','No Such Thing As a Small Cup||Max storage capacity -10%')
 add('Territory',S,'''A World of Charm||Dormant: 10% chance others get Mood +20|World of Charm
 An Old Hand Knows the Ropes||Work speed +10%, drains faster
 Anti-Burnout||Dormant: 20% chance others get Power +5
@@ -165,7 +166,7 @@ Dark Block||Nutcracker
 Date Brown||Nutcracker
 Deep Purple||Nutcracker
 Diamond Duke||Nutcracker - Diamond Count
-Twister Fairy Tale||Nutcracker - Displaced Fairy Tale (Reserved Energy)|Reserved Energy
+Twisted Fairy Tale||Nutcracker - Displaced Fairy Tale (Reserved Energy)|Reserved Energy
 Elegant Purple||Nutcracker (Imperfect Endless Motion)|Imperfect Endless Motion
 Golden Era||Nutcracker (Stable Vitality)
 Green Field||Nutcracker|Green Filed

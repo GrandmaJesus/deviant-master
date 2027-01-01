@@ -52,10 +52,11 @@ class Ranks:
     def best(s,sp,typ,i):
         """The most a trait in this slot can sensibly be worth on this species."""
         p=max([s.points(w,l or None,typ) for w,l in F.best_for(sp,typ)[i]] or [40]); return max(1,min(p,70) if i==2 else p)
-    def part(s,sp,typ,i,k,bad,sleeps=False):
+    def part(s,sp,typ,i,k,bad,sleeps=False,copy=False):
         """What one trait adds to the score of a deviant of this species."""
         n,l=k; p=s.points(n,l or None,typ)
         if n in bad: return BADSHARE*(p if p<0 else -25)
+        if not copy and F.never(sp,typ,i,k): return 0                          # good, but not on this deviant
         if sleeps and n.partition(' – ')[0]=='Rise and Shine': return BADSHARE*AWAKE       # it keeps awake what should be dormant
         return SLOTS[i]*min(1,max(0,p)/s.best(sp,typ,i))
     def score(s,d,bad,why=False):
@@ -75,7 +76,7 @@ class Ranks:
             ty=dict(F.SPECIES).get(b['species'],'Territory'); sl=sum(o['p'] for z in b['slots'] for o in z if o['name'] and s.dormant(o['name'])); v=SPECIES[min(6,s.species(b['species']))]+r
             for i,z in enumerate(b['slots']):
                 for o in z:
-                    if o['name']: k=(o['name'],o['level']); v+=o['p']*((1-min(1,sl))*s.part(b['species'],ty,i,k,bad)+min(1,sl)*s.part(b['species'],ty,i,k,bad,True))
+                    if o['name']: k=(o['name'],o['level']); v+=o['p']*((1-min(1,sl))*s.part(b['species'],ty,i,k,bad,False,'copy' in det)+min(1,sl)*s.part(b['species'],ty,i,k,bad,True,'copy' in det))
             t+=b['p']*max(0,v)
         return of(min(100,round(t*100/FULL)))
     def trade(s,step,by,items,bad):
