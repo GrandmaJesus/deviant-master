@@ -20,7 +20,9 @@ for _ in range(60):
 time.sleep(8); check('opens and stays open',shown and p.poll() is None)
 check('does not update while open',run(S,'--quiet',D)!=0); check('does not uninstall while open',run(e,'--uninstall','--quiet')!=0)
 subprocess.run(['taskkill','/T','/F','/PID',str(p.pid)],capture_output=True); time.sleep(3)
+with winreg.OpenKey(winreg.HKEY_CURRENT_USER,K,0,winreg.KEY_SET_VALUE) as h: winreg.SetValueEx(h,'DisplayVersion',0,winreg.REG_SZ,'1.0')     # as if an old version was there
 check('updates',run(S,'--quiet',D)==0 and not os.path.exists(stale)); check('keeps the list',open(C).read()=='{"deviants":[]}'); check('logs no errors',not os.path.exists(os.path.join(D,'data','errors.txt')))
+with winreg.OpenKey(winreg.HKEY_CURRENT_USER,K) as h: check('remembers the version it replaced',winreg.QueryValueEx(h,'PreviousVersion')[0]=='1.0')
 check('uninstalls',run(e,'--uninstall','--quiet')==0)
 for _ in range(40):
     time.sleep(1)

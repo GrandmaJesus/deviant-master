@@ -1,5 +1,10 @@
 To install or update, download **Deviant-Master-Setup.exe** and run it. Close Deviant Master first. Your list is kept. From this version on you can update inside the program.
 
+- **What is new after an update**: the first time you open a new version, a window shows what changed since the version you had, also when you skipped a few.
+- **Plans right after a change**: a plan that uses a deviant the page did not know yet now loads your list again first, so every step shows the right ones.
+
+New in 2.2.2:
+
 - **Force use stops in time**: a finished deviant is only used up as fodder when the steps after it make back more than it costs. When a line fails it gets one new start, and when that fails too, the plan stops making more.
 
 New in 2.2.1:
@@ -65,3 +70,20 @@ New in 1.4:
 
 - **Duplicate with the same deviant**: Duplicate now asks what to fuse with. Choose The same deviant to pair two of a kind. It uses two fusion chances each time, but every baby is the deviant you want, and none of yours are used up. Another species works as before.
 - **Top button**: scroll down a long page and a button in the bottom right takes you back up.
+
+New in 1.3:
+
+- **It failed or came out worse**: a new button on every fusion step that can miss. Click what really came out. It is saved, the old steps are cancelled and new ones are planned from what you have now.
+- **Cancel these steps**: clears a plan without changing your list.
+
+New in 1.2:
+
+- **Duplicate** on the Fusions tab: pick a deviant and how many more you want. Each fusion uses the chance of one of them with a regular deviant, never uses that deviant as fodder, and picks the rest for the best traits.
+
+New in 1.1:
+
+- **Suggest copies** on the Fusions tab: type how many fusions you want to do and get a line of fusions that copy your best, scarcest traits onto low-ranked deviants. It suggests an amount too.
+- **Tips above your list** name good traits you have too few of for fodder, and which deviants use them.
+- **Not this one**: turn down any suggested parent or fodder and the next best one is picked, just for that fusion.
+- **Edit** any deviant in your list by hand.
+- The fusion simulation never changes your list or your history.

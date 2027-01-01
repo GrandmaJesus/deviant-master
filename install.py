@@ -44,6 +44,10 @@ def install(to,desktop=True,tell=lambda p:None):
     for d in(new,old): shutil.rmtree(d,ignore_errors=True)
     shortcuts(to,desktop); exe=os.path.join(to,EXE)
     with winreg.CreateKey(winreg.HKEY_CURRENT_USER,KEY) as k:
+        try:                                                     # the version this replaces, so the program can show what changed since
+            was=winreg.QueryValueEx(k,'DisplayVersion')[0]
+            if was!=VERSION: winreg.SetValueEx(k,'PreviousVersion',0,winreg.REG_SZ,was)
+        except OSError: pass
         for n,v in(('DisplayName',APP),('DisplayVersion',VERSION),('Publisher','GrandmaJesus'),('DisplayIcon',exe),('InstallLocation',to),('UninstallString',f'"{exe}" --uninstall'),('URLInfoAbout','https://grandmajesus.github.io/deviant-master.html')): winreg.SetValueEx(k,n,0,winreg.REG_SZ,v)
         for n,v in(('NoModify',1),('NoRepair',1),('EstimatedSize',size//1024)): winreg.SetValueEx(k,n,0,winreg.REG_DWORD,v)
 def place():

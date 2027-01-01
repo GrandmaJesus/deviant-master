@@ -42,12 +42,15 @@ def settings():
     for n,t in enumerate(s.get('targets',[])): t.setdefault('id',f'p{n+1}'); t.setdefault('count',1)
     s.setdefault('bad',list(fusion.BAD)); s.setdefault('name','')
     new=[t for t in fusion.BAD if t not in s.get('badknown',OLDBAD)]; s['bad']+=[t for t in new if t not in s['bad']]; s['badknown']=list(fusion.BAD)     # a bad trait the program just learned joins the player's own list once
-    if 'uid' not in s: s['uid']=uuid.uuid4().hex; fresh=True
-    else: fresh=False
+    fresh='uid' not in s or 'seen' not in s
+    if 'seen' not in s:                                           # the version they last saw the notes of. A new player has nothing to catch up on
+        import news
+        s['seen']=news.before() if 'uid' in s or os.path.exists(DB) else VERSION
+    if 'uid' not in s: s['uid']=uuid.uuid4().hex
     if 'items' not in s: s['items']=[dict(id=f'i{n+1}',kind='animal' if a in fusion.ANIMALS else 'item',name=a,trait=t,count=0) for n,(a,t) in enumerate(fusion.ITEMS)]+[dict(id=f'm{n+1}',kind='mutagen',name=f'{t} Mutagen',trait=t,count=0) for n,t in enumerate(('Chaos','Aberrant Progeny','Gravity Abyss','Lunar Oracle'))]
     for i in s['items']:
         i.setdefault('hard','Very hard' if i['kind']=='mutagen' else ''); i.setdefault('where','Only from other players right now. New ones may be months away.' if i['kind']=='mutagen' else '')
-    if fresh: keep_settings(s)                                    # the program's own id has to stay the same
+    if fresh: keep_settings(s)                                    # the program's own id has to stay the same, and so does the version it came from
     return s
 def keep_settings(s):
     os.makedirs(DATA,exist_ok=True)
@@ -461,8 +464,8 @@ class H(BaseHTTPRequestHandler):
                 for t in x['parts'].get('traits',[]):
                     if t['trait'] not in names: names.add(t['trait']); c['known'].append(t['trait'])
                 for d in x['parts'].get('deviants',{}).get('list',[]): names|={t['name'] for t in d['traits']}
-            import share
-            c.update(name=S['name'],skip=S.get('skip',[]),friends=[dict(uid=x['uid'],name=x['name'],when=x['when'],total=x['parts'].get('deviants',{}).get('total',0),deviants=x['parts'].get('deviants',{}).get('list',[]),items=x['parts'].get('items',[]),has=list(x['parts']),trust=x['uid'] in S.get('trust',[]),fusions=len(x['parts'].get('history',[]))) for x in fr],history=H,chances=share.chances([e for e in H if e['counts']]),version=VERSION,mode=S.get('mode') or ('advanced' if c['deviants'] else 'simple'))
+            import share, news
+            c.update(news=news.since(S['seen']),name=S['name'],skip=S.get('skip',[]),friends=[dict(uid=x['uid'],name=x['name'],when=x['when'],total=x['parts'].get('deviants',{}).get('total',0),deviants=x['parts'].get('deviants',{}).get('list',[]),items=x['parts'].get('items',[]),has=list(x['parts']),trust=x['uid'] in S.get('trust',[]),fusions=len(x['parts'].get('history',[]))) for x in fr],history=H,chances=share.chances([e for e in H if e['counts']]),version=VERSION,mode=S.get('mode') or ('advanced' if c['deviants'] else 'simple'))
             c.update(species=[s for s,_ in fusion.SPECIES],bad=S['bad'],items=S['items'],traitslot={n:fusion.slot_of(n) for n in names},first=FIRST)
             import ranks
             R=ranked(S); sp=sorted({fusion.base(n) for n in {x for x,_ in fusion.SPECIES}|{k[2:] for k in ranks.START if k[:2]=='s|'}|{d['species'] for d in c['deviants']}|{d['species'] for f in c['friends'] for d in f['deviants']}})
@@ -543,6 +546,9 @@ class H(BaseHTTPRequestHandler):
                 with LOCK:
                     S=settings()
                     if u in S.get('trust',[]): S['trust'].remove(u); keep_settings(S)
+                return self.out({'ok':1})
+            if self.path=='/api/seen':                           # the notes after an update were closed
+                with LOCK: S=settings(); S['seen']=VERSION; keep_settings(S)
                 return self.out({'ok':1})
             if self.path=='/api/update/check': import update; return self.out(update.check())
             if self.path=='/api/update/go': return self.out(start_update())
