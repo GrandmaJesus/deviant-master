@@ -360,6 +360,52 @@ def did(b):
             else: its[f]['count']=max(0,its[f]['count']-1)
         c['deviants'].append(n); store(c); keep_settings(S); return {'slot':n['slot']}
 
+def change_pod(b):
+    """What is in the player's pods. It is kept next to the list, never in it, so no fusion plan can use it. Only the button Replaced and add to
+    fusion list puts one there. When something is not filled in yet nothing changes, and the page asks for it: {missing, which, draft}"""
+    import pods, fusion
+    with LOCK:
+        c=load(); P=c.setdefault('pods',[]); by={d['slot']:d for d in c['deviants']}; do=b.get('do'); p=next((x for x in P if x['id']==b.get('id')),None)
+        if b.get('id') and not p: raise ValueError('That deviant is no longer in your pods.')
+        names={r['trait'] for r in fusion.ROWS}|{i['trait'] for i in settings()['items']}|{t['name'] for d in c['deviants']+P for t in d['traits']}
+        def read(x,full):
+            d,M=pods.check(x,c['deviants'],full)
+            for t in d['traits']:
+                if t['name'] not in names and t['name'].partition(' – ')[2] not in names: M.append(['traits',f"There is no trait called {t['name']}. Choose one from the list."])
+            return d,M
+        if do=='goal': c['podgoal']=pods.clean_goal(b.get('goal')); store(c); return {'ok':1}
+        if do=='remove': backup(); P.remove(p); store(c); return {'ok':1}
+        if do=='up':
+            i=P.index(p)
+            if i: P[i-1],P[i]=P[i],P[i-1]
+            store(c); return {'ok':1}
+        if do not in('save','replace') or do=='replace' and (not p or b.get('old') not in('drop','list')): raise ValueError('Unknown choice.')
+        s=b.get('slot'); src=by.get(s) if s is not None else None
+        if s is not None and not src: raise ValueError('That deviant is no longer in your list. Press Find replacements again.')
+        if not src and not isinstance(b.get('pod'),dict): raise ValueError('Choose which deviant is in the pod now.')
+        d,M=read(b['pod'] if isinstance(b.get('pod'),dict) else pods.to_pod(src),False)
+        if M: return dict(missing=M,which='new',draft=d)
+        o=None
+        if do=='replace' and b['old']=='list':
+            o,M=read(b['fill'] if isinstance(b.get('fill'),dict) else p,True)
+            if M: return dict(missing=M,which='old',draft=o)
+        if src or o: backup()
+        if src: c['deviants'].remove(src); c.setdefault('gone',[]).extend([s] if s<FIRST else [])
+        if o: c['deviants'].append(dict(row=0,col=0,slot=max([FIRST-1]+list(by))+1,added=True,kept=True,when=time.strftime('%Y-%m-%d %H:%M'),skipped=[],flags=[],checked=True,**{k:o[k] for k in('species','type','skill','activity','fusion')},linked=bool(o['linked']),traits=[dict(t,raw=t['name'],end_seen=True) for t in o['traits']]))
+        if p: P[P.index(p)]={**d,'id':p['id']}
+        else: P.append(pods.new(d))
+        store(c); return {'ok':1}
+def read_pod(im):
+    """Reads a screenshot for the pod window. Nothing is saved until the player presses Save."""
+    import picture, pods
+    if JOB['running']: raise ValueError('Wait until the recording has been read, then use a screenshot.')
+    with READ: picture.R.NICK=settings().get('names',{}); d=picture.read_picture(im)
+    f=d['flags']; d=pods.to_pod(d)
+    if 'linked unclear' in f: d['linked']=None
+    for k,w in(('skill','skill rating'),('activity','activity rating'),('fusion','fusion chances')):
+        if w+' unclear' in f: d[k]=''
+    return dict(draft=d,missing=pods.check(d,[])[1],flags=[x for x in f if not x.endswith('unclear') or x=='species unclear'])
+
 def simulate(b):
     """Chances for any made-up or owned mix. Changes nothing."""
     import fusion
@@ -426,7 +472,7 @@ def scan(path,mode,place=None):
                 c['deviants']=[by[k] for k in sorted(by)]; c['total']=c['total'] or r['total']; c['source'].append(os.path.basename(path))
             else:                                                # a full recording of the storage; inventories and vending machines it did not show are kept
                 stay=[d for d in c['deviants'] if d.get('place')]; lost=keep_locks([d for d in c['deviants'] if not d.get('place')],r['deviants'])
-                c={'total':r['total'],'deviants':r['deviants']+stay,'source':[os.path.basename(path)],'note':'','gone':[],'places':c.get('places',[])}
+                c={'total':r['total'],'deviants':r['deviants']+stay,'source':[os.path.basename(path)],'note':'','gone':[],'places':c.get('places',[]),**{k:c[k] for k in('pods','podgoal') if k in c}}
                 if lost: note=f"{lost} locked {'deviant was' if lost==1 else 'deviants were'} not found again in this recording. Check your locks. "
             if mode!='only': told=put_places(c,r,mode,when)
             if r['unplaced']: told.append(f"{r['unplaced']} {'popup was' if r['unplaced']==1 else 'popups were'} skipped, because no highlighted square was seen")
@@ -470,7 +516,8 @@ class H(BaseHTTPRequestHandler):
             import ranks
             R=ranked(S); sp=sorted({fusion.base(n) for n in {x for x,_ in fusion.SPECIES}|{k[2:] for k in ranks.START if k[:2]=='s|'}|{d['species'] for d in c['deviants']}|{d['species'] for f in c['friends'] for d in f['deviants']}})
             c.update(scale=ranks.SCALE,changed=list(S.get('ranks',{}))+['t|'+n for n in S.get('points',{})],points={n:R.card(n) for n in names},ranks={**{'s|'+n:ranks.SCALE[R.species(n)] for n in sp},**{'t|'+n:ranks.SCALE[R.trait(n)] for n in names},**{'i|'+i['name']:ranks.SCALE[R.item(i)] for i in S['items']+[i for f in c['friends'] for i in f['items']]}})
-            import targets
+            import targets, pods
+            c['pods'],c['podgoal']=pods.view(c,S['bad'])
             c['hints']=targets.hints(c['deviants'],S['items'],R,{d['slot']:R.deviant(d,S['bad']) for d in c['deviants']}) if c['deviants'] else []
             for d in c['deviants']+[d for f in c['friends'] for d in f['deviants']]: d['grade']=R.deviant(d,S['bad']); d['score'],d['why']=R.score(d,S['bad'],True); d['use']=ranks.use(d)
             import prices
@@ -524,6 +571,8 @@ class H(BaseHTTPRequestHandler):
             if self.path=='/api/nextshop': NOW['next']=True; return self.out({'ok':1})
             if self.path=='/api/unwatch': WATCH['id']=''; return self.out({})
             if self.path=='/api/did': return self.out(did(b))
+            if self.path=='/api/pod': return self.out(change_pod(b))
+            if self.path=='/api/podread': return self.out(read_pod(to_picture(base64.b64decode(b.get('data') or ''))))
             if self.path=='/api/simulate': return self.out(simulate(b))
             if self.path=='/api/price':
                 import prices
@@ -567,7 +616,7 @@ class H(BaseHTTPRequestHandler):
             if self.path=='/api/restore':
                 f=os.path.basename(str(b.get('file'))); p=os.path.join(DATA,'backups',f)
                 if not re.fullmatch(r'catalog [\d -]+\.json',f) or not os.path.isfile(p): raise ValueError('That backup could not be found.')
-                with LOCK: c=json.load(open(p,encoding='utf8')); backup(); store(c)
+                with LOCK: c=json.load(open(p,encoding='utf8')); o=load(); backup(); store({**{k:o[k] for k in('pods','podgoal') if k in o},**c})      # a backup from before the pods keeps the pods of now
                 return self.out({'ok':1})
             if self.path=='/api/settings':
                 with LOCK:
@@ -608,7 +657,11 @@ class H(BaseHTTPRequestHandler):
                 R=ranked(S); G={d['slot']:R.deviant(d,S['bad']) for d in L}; by={d['slot']:d for d in L}; its={i['id']:i for i in S['items']}; G.update({k:R.item(i) for k,i in its.items()})      # so the planners know which items are rare
                 if self.path=='/api/plan': 
                     PLAN['pct']=0; no=b.get('no') if isinstance(b.get('no'),dict) else {}; tell=lambda p:PLAN.update(pct=round(p*100)); t=None
-                    if b.get('project'):
+                    if b.get('pods'):
+                        import pods
+                        with LOCK: c=load()
+                        r=pods.plan(c.get('pods',[]),c.get('podgoal'),L,S['items'],S['bad'],G,R,tell,no)
+                    elif b.get('project'):
                         import targets
                         q=next((x for x in S.get('targets',[]) if x.get('id')==b['project']),None)
                         if not q: raise ValueError('That project is no longer there.')
@@ -638,7 +691,7 @@ class H(BaseHTTPRequestHandler):
                         import targets
                         goal=targets.copy_goal(L,S['items'],G,R,S['bad'])
                         if b.get('ask'): return self.out(goal)
-                        r=fusion.copies(L,S['bad'],G,R,fusion.num(b.get('count')) or goal['n'] or 10,no,goal['first']); r['goal']=goal
+                        r=fusion.copies(L,S['bad'],G,R,fusion.num(b.get('count')) or goal['n'] or 10,no,{str(k):fusion.num(v) for k,v in b['first'].items()} if isinstance(b.get('first'),dict) else goal['first']); r['goal']=goal
                     else: r=fusion.plan(L,S['items'],S['bad'],b.get('species') or '',tell,G,no=no)
                     steps=r['steps']
                 else: r={'results':fusion.suggest(L,S['items'],b,S['bad'],grade=G)}; steps=r['results']

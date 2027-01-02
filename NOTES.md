@@ -1,5 +1,12 @@
 To install or update, download **Deviant-Master-Setup.exe** and run it. Close Deviant Master first. Your list is kept. From this version on you can update inside the program.
 
+- **Pods**: a new tab that helps you replace the deviants in your pods. Fill in what is in them now, from your list, a screenshot or by hand. When something is missing, like a rating or a trait level, it asks you.
+- **Your own goal**: choose the skill, activity and number of good traits you want, like 4/4 with 2 good traits. The program first looks for one you already have, then for the way to make it with the fewest fusions and failures. Two of the same deviant go before a pair where the baby can be the other species.
+- **What to get first**: it always shows which traits to duplicate, or what to get or buy, and how much that raises your chance. When your chance is too low, it says so and goes on with the next pod.
+- **Replaced and dropped, or Replaced and add to fusion list**: deviants in your pods are never used in a fusion. A replaced one only joins your fusion list when you press the second button.
+
+New in 2.3.4:
+
 - **Cheer Up 3 counts too**: plans now also add weak deviants as fodder to raise the chance of Cheer Up 3, on every deviant that has it as one of its best traits. Lower levels, and deviants that do not have it on their list, still do not use up fusion chances for it.
 
 New in 2.3.3:
