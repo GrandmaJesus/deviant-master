@@ -218,6 +218,7 @@ def more(L,items,sp,bad,G,R,count=1,no=None,same=False):
         """Points of an average baby of the wanted species, on the 0 to 100 scale"""
         Z=F.slots(a,b,fod,ty,sp); sl=min(1,sum(p for z in Z for k,p in z.items() if k and dorm(k[0]))); return sum(p*((1-sl)*part(i,k,False)+sl*part(i,k,True)) for i,z in enumerate(Z) for k,p in z.items() if k)*100/ranks.FULL
     def rating(x,y): return sum(p*ranks.RATING[i] for r in(F.skill(F.num(x['skill']),F.num(y['skill']))[0],F.activity(F.num(x['activity']),F.num(y['activity']))) for i,p in enumerate(r))*100/ranks.FULL
+    weak=F.extra(L,G,{sp}); W={d['slot'] for d in weak}
     def helpers(a,b,ban):
         g={}
         for d in pool:
@@ -227,7 +228,7 @@ def more(L,items,sp,bad,G,R,count=1,no=None,same=False):
         for i,f,n in stock.values():
             if n>0 and str(i['id']) not in ban and not F.unfit(f,sp,ty): g['item',i['id']]=[(i['id'],f,2)]*min(3,n)
         q0=quality(a,b,()); Z=sorted(g.values(),key=lambda z:quality(a,b,(z[0][1],))-z[0][2]-q0,reverse=True); none=g.get(((),(),(),True))
-        return Z[:9]+([none] if none and not any(z is none for z in Z[:9]) else [])      # clean ones always get a try
+        return Z[:9]+([none] if none and not any(z is none for z in Z[:9]) else [])+([w] if (w:=[(d['slot'],f_[d['slot']],.1+dear(d)) for d in weak if d['slot'] not in busy and str(d['slot']) not in ban and f_[d['slot']]['sp'] not in(a['sp'],b['sp'])][:3]) else [])      # clean ones always get a try
     busy=set(); steps=[]; total=0; count=max(1,min(50,count))
     while total<count-.05 and len(steps)<100:
         n=len(steps)+1; ban=NO.get(f'more{n}',set()); av=[(d,r) for d,r in A if d['slot'] not in busy and str(d['slot']) not in ban and r>=.2]
@@ -247,7 +248,9 @@ def more(L,items,sp,bad,G,R,count=1,no=None,same=False):
             for m in range(4):
                 for ix in itertools.combinations_with_replacement(range(len(H)),m):
                     if any(ix.count(i)>len(H[i]) for i in set(ix)): continue
-                    c=[H[i][ix[:j].count(i)] for j,i in enumerate(ix)]; v=quality(a,b,tuple(f for _,f,_ in c))+base_-sum(w for *_,w in c)
+                    c=[H[i][ix[:j].count(i)] for j,i in enumerate(ix)]
+                    if any(z[0] in W for z in c) and not F.boosts(a,b,tuple(f for _,f,_ in c),sp,ty): continue
+                    v=quality(a,b,tuple(f for _,f,_ in c))+base_-sum(w for *_,w in c)
                     if top is None or v>top[0]+1e-9: top=(v,x,y,r,c)
         if not top: break
         _,x,y,r,c=top; fo=[f for _,f,_ in c]; det=F.detail(x,y,fo,bad); z=next(z for z in det['babies'] if z['species']==sp); best=lambda q:str(max(range(5),key=lambda j:q[j])+1)

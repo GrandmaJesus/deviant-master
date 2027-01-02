@@ -80,7 +80,7 @@ def plan(b,L,items,bad,G,tell=lambda p:None,no=None,hist=()):
         """One line of fusions towards a better one of this member than the weakest of those that count."""
         sp=s['sp']; ban={k[len(sp)+1:]:v for k,v in NO.items() if k.startswith(sp+'!')}; order=sorted(live,key=lambda d:F.base(d['species']) in names and d['slot'] not in spare)
         if s['good']>=s['want']: return
-        try: r=F.plan(order,stock,s['bad'],sp,grade=G,goal=s['goal'],no=ban,hold=held if strict else frozenset(),nofod=held if strict else best,floor=s['weakest'])
+        try: r=F.plan(order,stock,s['bad'],sp,grade=G,goal=s['goal'],no=ban,hold=held if strict else frozenset(),nofod=held if strict else best,floor=s['weakest'],names=names)
         except ValueError as e: stuck.setdefault(sp,str(e)); return
         Z=r['steps']
         if not Z or Z[-1]['aim']['score']<=s['weakest']+1 or len(steps)+len(Z)>MOST: return
@@ -182,6 +182,7 @@ def push(s,A,live,stock,names,spare,G,ban,n):
         f=fact(d['slot']); good=done(d); own=f['sp']==sp
         if good and own and ready or not brings(f) and (F.unfit(f,sp,ty) or any(t['name'] in bad for t in d['traits']) or G.get(d['slot'],0)>=F.GUARD): continue
         pool.append((d['slot'],f,(60 if good and own else 2+G.get(d['slot'],0) if d['traits'] else cheap(d,G)),good and own))
+    weak={d['slot'] for d in F.extra(live,G,{*names,sp}) if str(d['slot']) not in ban}; pool+=[(d['slot'],fact(d['slot']),.5+cheap(d,G),False) for d in live if d['slot'] in weak]; wish={t[0] for t in T if t}
     for i in stock:
         if F.num(i['count'])>0 and str(i['id']) not in ban and not F.unfit(F.item_fact(i),sp,ty,{t[0] for t in T if t}): pool+=[(i['id'],F.item_fact(i),2,False)]*min(3,F.num(i['count']))
     pool.sort(key=lambda z:(z[2],-sum(F.num(by[z[0]][k]) for k in('skill','activity')) if z[3] else 0)); src=next((z[1] for z in pool if brings(z[1])),None); ideal=(src,bare,bare) if src and not ready else (bare,)*3
@@ -191,7 +192,8 @@ def push(s,A,live,stock,names,spare,G,ban,n):
     for _,_,x,y,r in pairs:
         H={}
         for z in pool:
-            f=z[1]; k=(f['sp'] in(sp,F.base(y['species'])) and f['sp'],*inslot(f),F.bare(f),z[3],f['item'])
+            f=z[1]; k=(f['sp'] in(sp,F.base(y['species'])) and f['sp'],*inslot(f),F.bare(f),z[3],f['item'],z[0] in weak)
+            if z[0] in weak and f['sp']==F.base(y['species']): continue
             if len(H.setdefault(k,[]))<3: H[k].append(z)
         H=sorted(H.values(),key=lambda z:(-brings(z[0][1]),not F.bare(z[0][1]),z[0][2]-value(x,y,r,(z[0][1],))[0]))[:9]
         for m in range(4):
@@ -199,6 +201,7 @@ def push(s,A,live,stock,names,spare,G,ban,n):
                 if any(ix.count(i)>len(H[i]) for i in set(ix)): continue
                 c=[H[i][ix[:j].count(i)] for j,i in enumerate(ix)]; fo=tuple(z[1] for z in c)
                 if sum(z[3] for z in c)>1 or not F.careful(fact(x['slot']),fact(y['slot']),fo,G,{t[0] for t in T if t}): continue
+                if any(z[0] in weak for z in c) and not F.boosts(fact(x['slot']),fact(y['slot']),fo,sp,ty,wish): continue
                 v,g=value(x,y,r,fo); v-=sum(0 if z[3] else z[2] for z in c)
                 if g<.6 and any(z[3] for z in c): continue           # never on a coin flip: when a better try failed, it stops instead of going on at a lower chance (the player, 2027-01-01)
                 if g>1e-6 and (win is None or v>win[0]+1e-9): win=(v,x,y,r,c,g)
@@ -228,6 +231,7 @@ def grow(s,A,live,stock,names,spare,G,ban,n):
         if k not in pairs or v>pairs[k][0]: pairs[k]=(v,x,y,r)
     if not pairs: return
     pool=sorted((d for d in live if F.can_fodder(d) and not F.num(d['fusion']) and not d.get('keep') and free(d) and G.get(d['slot'],0)<F.GUARD and str(d['slot']) not in ban and not any(t['name'] in bad for t in d['traits'])),key=lambda d:(G.get(d['slot'],0),len(d['traits']),stars(d)))
+    weak=F.extra(live,G,{*names,sp}); weak=[d for d in weak if str(d['slot']) not in ban]; W={d['slot'] for d in weak}
     def helpers(a,b,rt,v0):
         q={}
         for d in pool:
@@ -237,7 +241,7 @@ def grow(s,A,live,stock,names,spare,G,ban,n):
             if len(q.setdefault(k,[]))<3: q[k].append((d['slot'],f,1+3*good(d) if d['traits'] else cheap(d,G)))
         for i in stock:
             if F.num(i['count'])>0 and str(i['id']) not in ban: q['item',i['id']]=[(i['id'],F.item_fact(i),2)]*min(3,F.num(i['count']))
-        Z=sorted(q.values(),key=lambda z:-value(a,b,(z[0][1],),rt)+z[0][2]); none=next((z for z in Z if not z[0][1]['item'] and not(z[0][1]['general'] or z[0][1]['typed'] or z[0][1]['deviated'])),None); return Z[:7]+([none] if none and not any(z is none for z in Z[:7]) else [])
+        Z=sorted(q.values(),key=lambda z:-value(a,b,(z[0][1],),rt)+z[0][2]); none=next((z for z in Z if not z[0][1]['item'] and not(z[0][1]['general'] or z[0][1]['typed'] or z[0][1]['deviated'])),None); return Z[:7]+([none] if none and not any(z is none for z in Z[:7]) else [])+([w] if (w:=[(d['slot'],fact(d['slot']),.1+cheap(d,G)) for d in weak if F.base(d['species']) not in(a['sp'],b['sp'])][:3]) else [])
     win=None
     for v0,x,y,r in sorted(pairs.values(),key=lambda z:-z[0])[:10]:
         a,b,rt=fact(x['slot']),fact(y['slot']),rating(x,y); H=helpers(a,b,rt,v0); pay=1.5*G.get(y['slot'],0)
@@ -245,7 +249,7 @@ def grow(s,A,live,stock,names,spare,G,ban,n):
             for ix in itertools.combinations_with_replacement(range(len(H)),m):
                 if any(ix.count(i)>len(H[i]) for i in set(ix)): continue
                 c=[H[i][ix[:j].count(i)] for j,i in enumerate(ix)]; fo=tuple(f for _,f,_ in c)
-                if not F.careful(a,b,fo,G,asked): continue
+                if not F.careful(a,b,fo,G,asked) or any(z[0] in W for z in c) and not F.boosts(a,b,fo,sp,ty,asked): continue
                 v=value(a,b,fo,rt)-pay-sum(q for *_,q in c)
                 if win is None or v>win[0]+1e-9: win=(v,x,y,r,c)
     _,x,y,r,c=win; det=F.detail(x,y,[f for _,f,_ in c],bad); z=next(z for z in det['babies'] if z['species']==sp); most=lambda q:str(max(range(5),key=lambda j:q[j])+1)

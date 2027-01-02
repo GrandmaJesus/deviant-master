@@ -1,5 +1,9 @@
 To install or update, download **Deviant-Master-Setup.exe** and run it. Close Deviant Master first. Your list is kept. From this version on you can update inside the program.
 
+- **Better odds for the best traits**: when a best in slot trait, or one you asked for, is alone in its slot, plans can now fill up the fodder with weak deviants without traits that still have a fusion chance. That raises it to as much as 80%. Cheer Up does not count unless you asked for it. Locked deviants, the ones ranked A and up and the species in your project are never used for this.
+
+New in 2.3.2:
+
 - **Power Rewind 2 is saved for combat deviants**: plans for any other deviant no longer use one up as fodder, and only take one as the second parent when nothing else is left. With more than 10 of them, the lowest ones are free to use again.
 
 New in 2.3.1:
