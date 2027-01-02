@@ -202,7 +202,7 @@ def more(L,items,sp,bad,G,R,count=1,no=None,same=False):
     import itertools, ranks
     bad=set(bad); NO={str(k):{str(x) for x in v} for k,v in (no or {}).items()}; f_={d['slot']:F.fact(d) for d in L}; mine=[d for d in L if f_[d['slot']]['sp']==sp]; ty=type_of(sp,L)
     if not mine: raise ValueError(f'There is no {sp} in your list.' if sp else 'Choose a deviant first.')
-    P=[d for d in L if F.can_parent(d) and not d.get('keep')]; A=[(d,1.0) for d in P if f_[d['slot']]['sp']==sp]
+    G,_=F.reserve(L,G,sp,ty); P=[d for d in L if F.can_parent(d) and not d.get('keep')]; A=[(d,1.0) for d in P if f_[d['slot']]['sp']==sp]
     if not A:
         if any(F.can_parent(d) for d in mine): raise ValueError(f'Every {sp} with a fusion chance is locked. Unlock one in your list first.')
         raise ValueError(f'Your list has {len(mine)} {sp}, but none that can be a parent: they have no fusion chance left or are linked. You need one with a chance to make more.')

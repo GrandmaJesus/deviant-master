@@ -166,6 +166,7 @@ def push(s,A,live,stock,names,spare,G,ban,n):
     brings=lambda f:sum(any(hit(k,t) for k in z) for t,z in zip(T,inslot(f)) if t); all_=sum(map(bool,T)); free=lambda d:F.base(d['species']) not in names or d['slot'] in spare or F.base(d['species'])==sp
     A=[(d,r) for d,r in A if r>=.2 and not d.get('keep') and str(d['slot']) not in ban]
     if not A: return
+    G,_=F.reserve(live,G,sp,ty,{t[0] for t in T if t})
     B=[d for d,r in A if r==1]+[d for d in live if F.can_parent(d) and not d.get('keep') and F.base(d['species'])!=sp and free(d) and str(d['slot']) not in ban and G.get(d['slot'],0)<F.GUARD]
     ready=any(all_ and brings(fact(d['slot']))==all_ for d,_ in A); done=lambda d:meets(d,w); bare=dict(sp='-',type=ty,general=(),typed=(),deviated=(),item=False)
     def value(x,y,r,fo):
@@ -213,7 +214,7 @@ def grow(s,A,live,stock,names,spare,G,ban,n):
     sp,w,bad=s['sp'],s['goal'],s['bad']; bf,wo,li,score,rs,ra,ms,ma=F.aims(w); asked={t[0] for t in w['traits'] if t} if w else set(); fact=F.lru_cache(None)(lambda i:F.fact(by[i])); by={d['slot']:d for d in live}; by.update({d['slot']:d for d,_ in A})
     A=[(d,r) for d,r in A if r>=.2 and str(d['slot']) not in ban]
     if not A: return
-    top=max(r for _,r in A); A=[z for z in A if z[1]>=top-1e-9]; free=lambda d:F.base(d['species']) not in names or d['slot'] in spare
+    top=max(r for _,r in A); A=[z for z in A if z[1]>=top-1e-9]; G,_=F.reserve(live,G,sp,A[0][0]['type'],asked); free=lambda d:F.base(d['species']) not in names or d['slot'] in spare
     B=[d for d in live if F.can_parent(d) and not d.get('keep') and free(d) and str(d['slot']) not in ban]; B=[d for d in B if G.get(d['slot'],0)<F.GUARD] or B
     if not B: return
     ty=next(d['type'] for d,_ in A); good=lambda d:sum(any(F.listed(x,t,i,k) for i in range(3) for k in[(z['name'],z['level'])]) for z in d['traits'] for x,t in[(sp,ty)])

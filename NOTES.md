@@ -1,5 +1,9 @@
 To install or update, download **Deviant-Master-Setup.exe** and run it. Close Deviant Master first. Your list is kept. From this version on you can update inside the program.
 
+- **Power Rewind 2 is saved for combat deviants**: plans for any other deviant no longer use one up as fodder, and only take one as the second parent when nothing else is left. With more than 10 of them, the lowest ones are free to use again.
+
+New in 2.3.1:
+
 - **Saving a fusion**: the species that came out is no longer filled in for you. You choose it, and the save button says what it will save, like Save 3/5 Harveseed. Before, the species from the plan was already selected and could be saved by mistake. Ratings you picked first now stay when you choose the species.
 
 New in 2.3:

@@ -133,6 +133,8 @@ def suggest(deviants,items,goal,bad,limit=25,grade={}):
     P=[d for d in deviants if can_parent(d) and d['slot'] not in spare and not d.get('keep')]; lock=by.get(goal.get('parent'))
     if lock and lock.get('linked'): raise ValueError('That deviant is linked, so it cannot be a parent.')
     if goal.get('parent') and (not lock or not can_parent(lock)): raise ValueError('That deviant has no fusion chance left, so it cannot be a parent.')
+    if sp:
+        h=reserve(deviants,grade,sp,next((d['type'] for d in deviants if F[d['slot']]['sp']==sp),''),{w[0] for w in want.values()})[1]; Q=[d for d in P if d['slot'] not in h or F[d['slot']]['sp']==sp or d is lock]; P=Q if len(Q)>1 else P
     pairs=[(lock,y) for y in P if y is not lock] if lock else list(itertools.combinations(P,2))
     if sp: pairs=[(x,y) for x,y in pairs if sp in(F[x['slot']]['sp'],F[y['slot']]['sp'])]
     sig=lambda d:(F[d['slot']]['sp'],d['skill'],d['activity'],F[d['slot']]['general'],F[d['slot']]['typed'],F[d['slot']]['deviated']); seen={}
@@ -204,6 +206,16 @@ GREEN={'Cheer Up'}                                               # the only gree
 def top_for(sp,ty):
     """Best in slot, one list per slot: a yellow trait always goes before a green one, so a green one is only the best where it is all there is (the player, 2027-01-01)"""
     return tuple([k for k in z if k[0] not in GREEN] or z for z in best_for(sp,ty))
+SAVED={('Power Rewind','2')}; PLENTY=10                          # every combat deviant wants it and nothing else has any use for it (the player, 2027-01-01)
+def uses(sp,ty,asked=()):
+    """Whether a saved trait is any good on this deviant, or was asked for by name"""
+    return any(tuple(k) in SAVED for k in best_for(sp,ty)[0]) or any(n in asked for n,_ in SAVED)
+def reserve(deviants,grade,sp,ty,asked=()):
+    """Deviants with a trait that is saved for combat deviants count as too good to use up for any other species: never fodder, and only a second
+    parent when nothing else is left. Above PLENTY of them the lowest ones are free. -> the grades to plan with, the slots that are held"""
+    if uses(sp,ty,asked): return grade,set()
+    c=sorted((d for d in deviants if not d.get('keep') and can_fodder(d) and any(key(t) in SAVED for t in d['traits'])),key=lambda d:(num(d['fusion'])>0,grade.get(d['slot'],0),num(d['skill'])+num(d['activity'])),reverse=True)[:PLENTY]
+    h={d['slot'] for d in c}; return {**grade,**{i:max(6,grade.get(i,0)) for i in h}},h
 def own_best(sp,n):
     """The trait of a variant that the guide calls the best choice of its species, like Daydreaming – Moonlit Jewels"""
     return ' – ' in n and n.rpartition(' – ')[2] in VBEST.get(base(sp),())
@@ -223,6 +235,7 @@ def worth(sp,ty,i,k,bad):
     if own_best(sp,k[0]): return 1
     if never(sp,ty,i,k): return -.15                             # it would fill a slot that is easier to win while it is empty
     n=k[0].partition(' – ')[0]
+    if k in SAVED and not uses(sp,ty): return 0
     for j,(w,l) in enumerate(best_for(sp,ty)[i]):
         if n==w: return max(.6,1-.12*j)*(1 if not l or k[1]==l else .5)
     return .45 if i==0 and k in(('Optimist','5'),('Covert Energy','5'),('Rise and Shine','5')) else .4 if (n,k[1]) in GOOD_ or (n,'') in GOOD_ else .3 if (n,None) in GOOD_ else .2      # best on others: still good when there is nothing better
@@ -268,6 +281,10 @@ def plan(deviants,items,bad,species='',tell=lambda p:None,grade={},goal=None,nee
         if any(can_parent(d) and F[d['slot']]['sp']==species for d in deviants): raise ValueError(f'Every {species} with a fusion chance is locked. Unlock one in your list first.')
         raise ValueError(f'Your list has {n} {species}, but none that can be a parent: they have no fusion chance left or are linked. The baby is always one of the two parents\' species, so you need one with a fusion chance first.' if n else f'There is no {species} in your list.')
     if len(P)<2: raise ValueError('You need at least two unlocked deviants with a fusion chance left.')
+    if species:
+        grade,held=reserve(deviants,grade,species,tgt[0]['type'],wish); Q=[d for d in P if d['slot'] not in held or F[d['slot']]['sp']==species]
+        if len(Q)>1: P=Q
+    saver={d['slot'] for d in P if any(key(t) in SAVED for t in d['traits'])}; waste=lambda x,y:(x['slot'] in saver or y['slot'] in saver) and not(uses(F[x['slot']]['sp'],x['type']) or uses(F[y['slot']]['sp'],y['type']))
     # a parent stays in storage, so only fodder is used up. Good deviants, kept ones and ones with a chance left are never fodder.
     free=sorted((d for d in deviants if can_fodder(d) and not num(d['fusion']) and not d.get('keep') and val[d['slot']]<45 and grade.get(d['slot'],0)<GUARD and d['slot'] not in nofod),key=lambda d:(grade.get(d['slot'],0),own[d['slot']])); stock={i['id']:[i,item_fact(i),num(i['count'])] for i in items if num(i['count'])>0}
     kind=lambda f:(f['sp'],f['general'],f['typed'],f['deviated'],f['item'])
@@ -390,7 +407,7 @@ def plan(deviants,items,bad,species='',tell=lambda p:None,grade={},goal=None,nee
     by={d['slot']:d for d in deviants}; help_={}
     if species: return chain()
     # 1. how good each possible pair is, using typical fodder
-    av=count(); quick={}; W={}; ps=[(x,y) for x,y in itertools.combinations(P,2) if not NO or str(y['slot']) not in off(x['slot']) and str(x['slot']) not in off(y['slot'])]
+    av=count(); quick={}; W={}; ps=[(x,y) for x,y in itertools.combinations(P,2) if not waste(x,y) and (not NO or str(y['slot']) not in off(x['slot']) and str(x['slot']) not in off(y['slot']))]
     for n,(x,y) in enumerate(ps):
         a,b=F[x['slot']],F[y['slot']]; rt=rating(x,y); k=(kind(a),kind(b)); 
         if k not in quick: quick[k]=best(a,b,(0,1),av,6)[2]
