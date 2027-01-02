@@ -1,5 +1,9 @@
 To install or update, download **Deviant-Master-Setup.exe** and run it. Close Deviant Master first. Your list is kept. From this version on you can update inside the program.
 
+- **Saving a fusion**: the species that came out is no longer filled in for you. You choose it, and the save button says what it will save, like Save 3/5 Harveseed. Before, the species from the plan was already selected and could be saved by mistake. Ratings you picked first now stay when you choose the species.
+
+New in 2.3:
+
 - **What is new after an update**: the first time you open a new version, a window shows what changed since the version you had, also when you skipped a few.
 - **Plans right after a change**: a plan that uses a deviant the page did not know yet now loads your list again first, so every step shows the right ones.
 
