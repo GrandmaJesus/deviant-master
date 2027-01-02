@@ -1,5 +1,9 @@
 To install or update, download **Deviant-Master-Setup.exe** and run it. Close Deviant Master first. Your list is kept. From this version on you can update inside the program.
 
+- **Cheer Up 3 counts too**: plans now also add weak deviants as fodder to raise the chance of Cheer Up 3, on every deviant that has it as one of its best traits. Lower levels, and deviants that do not have it on their list, still do not use up fusion chances for it.
+
+New in 2.3.3:
+
 - **Better odds for the best traits**: when a best in slot trait, or one you asked for, is alone in its slot, plans can now fill up the fodder with weak deviants without traits that still have a fusion chance. That raises it to as much as 80%. Cheer Up does not count unless you asked for it. Locked deviants, the ones ranked A and up and the species in your project are never used for this.
 
 New in 2.3.2:

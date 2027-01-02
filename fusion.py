@@ -221,10 +221,10 @@ def extra(deviants,grade,names=()):
     return sorted((d for d in deviants if num(d['fusion'])>0 and can_fodder(d) and not d['traits'] and not d.get('keep') and not d.get('linked') and grade.get(d['slot'],0)<3 and base(d['species']) not in names),key=lambda d:(grade.get(d['slot'],0),num(d['skill'])+num(d['activity']),d['slot']))
 def boosts(a,b,fo,sp,ty,asked=()):
     """Whether clean fodder raises the chance of a trait worth it: one that is alone in its slot and best in slot for this deviant or asked for by
-    name. A green one like Cheer Up only counts when it was asked for (the player, 2027-01-01)."""
+    name. Cheer Up 3 counts on every deviant that has it in its list, also next to a yellow one (the player, 2027-01-01)."""
     for i in range(3):
         z=[k for d in(a,b,*fo) for k in gives(d,i,ty,sp)]
-        if len(z)==1 and (z[0][0] in asked or z[0][0] not in GREEN and listed(sp,ty,i,z[0])): return True
+        if len(z)==1 and (z[0][0] in asked or own_best(sp,z[0][0]) or any(z[0][0].partition(' – ')[0]==w and (not l or z[0][1]==l) for w,l in best_for(sp,ty)[i])): return True
     return False
 def own_best(sp,n):
     """The trait of a variant that the guide calls the best choice of its species, like Daydreaming – Moonlit Jewels"""
@@ -479,7 +479,7 @@ def copies(deviants,bad,grade,R,count=10,no=None,first=None):
         """The best next fusion for this trait: (value, chance, parents, fodder)"""
         ban=NO.get(f"{t['name']}#{t['made']+1}",set()); ty=t['ty']; free=lambda d:d['slot'] not in busy and str(d['slot']) not in ban; top=None
         A=sorted(((d,r) for d,r in t['src'] if free(d)),key=lambda z:(-z[1],rank(z[0])))[:5]; B=[d for d in P if free(d) and d['slot'] not in t['has'] and (not ty or d['type']==ty)][:40]
-        more=[d for d in spares if d['slot'] not in gone and free(d)] if k[0] not in GREEN and (k in GOOD_ or (k[0],'') in GOOD_ or any(own_best(base(d['species']),k[0]) for d,_ in A)) and sum(free(d) for d in P)>2*(count-len(steps))+3 else []
+        more=[d for d in spares if d['slot'] not in gone and free(d)] if (k in GOOD_ or (k[0],'') in GOOD_ or any(own_best(base(d['species']),k[0]) for d,_ in A)) and sum(free(d) for d in P)>2*(count-len(steps))+3 else []
         fod=sorted((d for d in pool if d['slot'] not in gone and str(d['slot']) not in ban and blank(F[d['slot']],i,ty)),key=lambda d:(len(d['traits'])>0,*rank(d)))
         for a,r in A:
             for b in B:
